@@ -12,7 +12,7 @@ import (
 )
 
 func (r *syscaller) sendmsgsF(s uintptr) bool {
-	const maxRetry = 36 // 1s
+	const maxRetry = 36 // ~2s
 	const maxBackoff = 64 * time.Millisecond
 	backoff := time.Millisecond
 
