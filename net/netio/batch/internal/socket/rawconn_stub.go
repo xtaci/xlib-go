@@ -1,4 +1,4 @@
-//go:build !(aix || darwin || linux || netbsd)
+//go:build !(aix || darwin || linux || netbsd || openbsd)
 
 package socket
 

@@ -37,6 +37,7 @@ type (
 //
 //     Uses recvmmsg/sendmmsg and is available by default.
 //     Supports *net.UDPConn and *net.IPConn.
+//
 //     When conn is *net.IPConn, ReadBatch does not strip the IPv4 header
 //     (unlike ReadFrom), so each Message.Buffers must be large enough to
 //     hold the IP header and its options in addition to the payload.
@@ -47,6 +48,11 @@ type (
 //     Supports *net.UDPConn.
 //
 //   - NetBSD:
+//
+//     Uses recvmmsg/sendmmsg and is available by default.
+//     Supports *net.UDPConn.
+//
+//   - OpenBSD:
 //
 //     Uses recvmmsg/sendmmsg and is available by default.
 //     Supports *net.UDPConn.
