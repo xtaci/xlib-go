@@ -28,6 +28,10 @@ func Copy(dst, src net.Conn) (written int64, err error) {
 	buf := make([]byte, 4096)
 	for {
 		nr, er := src.Read(buf)
+		if liberrors.ReadRetryable(er) {
+			continue
+		}
+
 		if nr > 0 {
 		write_retry:
 			nw, ew := dst.Write(buf[0:nr])
@@ -49,12 +53,8 @@ func Copy(dst, src net.Conn) (written int64, err error) {
 				err = ew
 				break
 			}
-			if nr != nw {
-				err = io.ErrShortWrite
-				break
-			}
 		}
-		if !liberrors.ReadRetryable(er) {
+		if er != nil {
 			if er != io.EOF {
 				err = er
 			}
