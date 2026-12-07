@@ -1,4 +1,4 @@
-//go:build aix || netbsd || (darwin && experimental_darwin_mmsg)
+//go:build aix || netbsd || openbsd || (darwin && experimental_darwin_mmsg)
 
 package batch
 

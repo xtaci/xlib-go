@@ -1,4 +1,4 @@
-//go:build !(linux || netbsd || aix || (darwin && experimental_darwin_mmsg))
+//go:build !(linux || netbsd || aix || openbsd || (darwin && experimental_darwin_mmsg))
 
 package batch
 
