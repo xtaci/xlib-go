@@ -60,12 +60,8 @@ func WriteRetry(w io.Writer, buf []byte) (n int, err error) {
 //
 // mss is the receive buffer size, sized by the caller for the largest
 // datagram expected on the link (e.g. 1472 for a 1500-byte MTU, or
-// close to 8972 for a jumbo frame). CopyDatagram closes both src and
-// dst on return, including the error paths.
+// close to 8972 for a jumbo frame).
 func CopyDatagram(dst, src net.Conn, mss int) (written int64, err error) {
-	defer src.Close()
-	defer dst.Close()
-
 	buf := make([]byte, mss)
 	for {
 		nr, er := ReadRetry(src, buf)

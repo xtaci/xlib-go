@@ -17,13 +17,9 @@ var errInvalidWrite = errors.New("invalid write result")
 // Datagram sockets should use CopyDatagram instead, which drops
 // per-datagram errors and cannot use those fast paths.
 //
-// Copy closes both src and dst on return, including the error paths.
 // It returns the number of bytes copied and the first error encountered,
 // if any.
 func Copy(dst, src net.Conn) (written int64, err error) {
-	defer src.Close()
-	defer dst.Close()
-
 	// If the reader has a WriteTo method, use it to do the copy.
 	// Avoids an allocation and a copy.
 	if wt, ok := src.(io.WriterTo); ok {
