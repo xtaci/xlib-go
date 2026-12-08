@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	liberrors "github.com/xtaci/xlib-go/net/errors"
+	"github.com/xtaci/xlib-go/net/netio"
 )
 
 var _ net.Conn = (*ProxyProtocolDatagram)(nil)
@@ -37,15 +38,6 @@ func WithProxyProtocolDatagram(conn net.Conn, header []byte, length int) *ProxyP
 	}
 }
 
-func writeRetry(w io.Writer, p []byte) (n int, err error) {
-retry:
-	n, err = w.Write(p)
-	if liberrors.WriteRetryable(err) {
-		goto retry
-	}
-	return
-}
-
 func (c *ProxyProtocolDatagram) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
@@ -61,7 +53,7 @@ func (c *ProxyProtocolDatagram) Write(p []byte) (int, error) {
 	buf := c.buf
 	n := copy(buf[c.offset:], p)
 
-	_, err := writeRetry(c.Conn, buf[:c.offset+n])
+	_, err := netio.WriteRetry(c.Conn, buf[:c.offset+n])
 	if err != nil {
 		return 0, err
 	}
@@ -89,12 +81,17 @@ func (c *ProxyProtocolDatagram) ReadFrom(r io.Reader) (written int64, err error)
 
 	var n int
 	for {
-		n, err = r.Read(p)
-		if n <= 0 || liberrors.ReadRetryable(err) {
+		n, err = netio.ReadRetry(r, p)
+		if n <= 0 {
 			continue
 		}
 
-		n, e := writeRetry(c.Conn, buf[:c.offset+n])
+		n, e := netio.WriteRetry(c.Conn, buf[:c.offset+n])
+		if liberrors.WriteIgnoreable(e) {
+			// drop datagram is okay.
+			continue
+		}
+
 		written += int64(n)
 		if e != nil {
 			return written, e

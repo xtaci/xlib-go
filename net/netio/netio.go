@@ -4,13 +4,22 @@ import (
 	"errors"
 	"io"
 	"net"
-
-	liberrors "github.com/xtaci/xlib-go/net/errors"
 )
 
 // errInvalidWrite means that a write returned an impossible count.
 var errInvalidWrite = errors.New("invalid write result")
 
+// Copy copies from src to dst until EOF on src or a non-ignorable error.
+//
+// It is intended for stream-oriented sockets (TCP, DTLS stream): the
+// first error aborts the copy, and the io.WriterTo / io.ReaderFrom fast
+// paths are used when available to avoid an allocation and a copy.
+// Datagram sockets should use CopyDatagram instead, which drops
+// per-datagram errors and cannot use those fast paths.
+//
+// Copy closes both src and dst on return, including the error paths.
+// It returns the number of bytes copied and the first error encountered,
+// if any.
 func Copy(dst, src net.Conn) (written int64, err error) {
 	defer src.Close()
 	defer dst.Close()
@@ -25,41 +34,5 @@ func Copy(dst, src net.Conn) (written int64, err error) {
 		return rf.ReadFrom(src)
 	}
 
-	buf := make([]byte, 4096)
-	for {
-		nr, er := src.Read(buf)
-		if liberrors.ReadRetryable(er) {
-			continue
-		}
-
-		if nr > 0 {
-		write_retry:
-			nw, ew := dst.Write(buf[0:nr])
-			if nw < 0 || nr < nw {
-				nw = 0
-				if ew == nil {
-					ew = errInvalidWrite
-				}
-			}
-			if liberrors.WriteRetryable(ew) {
-				if nw != 0 {
-					err = errInvalidWrite
-					break
-				}
-				goto write_retry
-			}
-			written += int64(nw)
-			if ew != nil {
-				err = ew
-				break
-			}
-		}
-		if er != nil {
-			if er != io.EOF {
-				err = er
-			}
-			break
-		}
-	}
-	return written, err
+	return io.Copy(dst, src)
 }
