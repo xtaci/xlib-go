@@ -53,7 +53,7 @@ func (c *ProxyProtocolDatagram) Write(p []byte) (int, error) {
 	buf := c.buf
 	n := copy(buf[c.offset:], p)
 
-	_, err := netio.WriteRetry(c.Conn, buf[:c.offset+n])
+	_, err := c.Conn.Write(buf[:c.offset+n])
 	if err != nil {
 		return 0, err
 	}
