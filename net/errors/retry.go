@@ -9,3 +9,7 @@ func ReadRetryable(err error) bool {
 func WriteRetryable(err error) bool {
 	return false
 }
+
+func WriteIgnoreable(err error) bool {
+	return false
+}
