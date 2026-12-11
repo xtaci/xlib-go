@@ -3,7 +3,6 @@ package decorators
 import (
 	"io"
 	"net"
-	"sync"
 
 	liberrors "github.com/xtaci/xlib-go/net/errors"
 	"github.com/xtaci/xlib-go/net/netio"
@@ -18,7 +17,6 @@ var _ io.ReaderFrom = (*ProxyProtocolDatagram)(nil)
 type ProxyProtocolDatagram struct {
 	net.Conn
 
-	mutex  sync.Mutex
 	offset int    // len(header), where payload starts
 	buf    []byte // header (fixed) + max payload
 }
@@ -47,9 +45,6 @@ func (c *ProxyProtocolDatagram) Write(p []byte) (int, error) {
 		return 0, io.ErrShortWrite
 	}
 
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-
 	buf := c.buf
 	n := copy(buf[c.offset:], p)
 
@@ -73,9 +68,6 @@ func (c *ProxyProtocolDatagram) Write(p []byte) (int, error) {
 // ensure no other goroutine writes to this conn concurrently. In practice
 // that means "use Write or ReadFrom, not both, from different goroutines".
 func (c *ProxyProtocolDatagram) ReadFrom(r io.Reader) (written int64, err error) {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-
 	buf := c.buf
 	p := buf[c.offset:]
 
