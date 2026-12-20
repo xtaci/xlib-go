@@ -3,7 +3,6 @@ package rand
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"io"
 	"sync"
 )
@@ -18,9 +17,10 @@ type rngAES struct {
 func NewAES() io.Reader {
 	r := new(rngAES)
 
+	// We requires
 	var key [16]byte
-	io.ReadFull(rand.Reader, key[:])
-	io.ReadFull(rand.Reader, r.seed[:])
+	randRead(key[:])
+	randRead(r.seed[:])
 
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
@@ -37,8 +37,8 @@ func (r *rngAES) reseed() {
 	}
 
 	var key [16]byte
-	io.ReadFull(rand.Reader, key[:])
-	io.ReadFull(rand.Reader, r.seed[:])
+	randRead(key[:])
+	randRead(r.seed[:])
 
 	block, err := aes.NewCipher(key[:])
 	if err != nil {

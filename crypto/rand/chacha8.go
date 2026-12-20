@@ -1,7 +1,6 @@
 package rand
 
 import (
-	crand "crypto/rand"
 	"io"
 	"math/rand/v2"
 	"sync"
@@ -15,7 +14,7 @@ type rngChacha8 struct {
 
 func NewChacha8() io.Reader {
 	var seed [32]byte
-	io.ReadFull(crand.Reader, seed[:])
+	randRead(seed[:])
 
 	return &rngChacha8{
 		rand: rand.NewChaCha8(seed),
@@ -29,7 +28,7 @@ func (r *rngChacha8) reseed() {
 	}
 
 	var seed [32]byte
-	io.ReadFull(crand.Reader, seed[:])
+	randRead(seed[:])
 
 	r.rand.Seed(seed)
 	r.count = 0
