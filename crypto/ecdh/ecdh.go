@@ -3,9 +3,10 @@ package ecdh
 
 import (
 	"crypto"
-	"crypto/subtle"
 	"errors"
 	"io"
+
+	libcrypto "github.com/xtaci/xlib-go/crypto"
 )
 
 // Curve is a Diffie-Hellman group implemented over an elliptic curve.
@@ -37,20 +38,26 @@ type Curve interface {
 	ecdh(local *PrivateKey, remote *PublicKey) ([]byte, error)
 }
 
+// publicKey is the internal representation of a public key held by a Group
+// implementation. It adapts the public key types of the supported backends
+// [*crypto/ecdh.PublicKey], [*dh.PublicKey] and other types to what PublicKey needs:
+// comparison via crypto.PublicKey and the group-specific Bytes encoding.
+type publicKey interface {
+	libcrypto.PublicKey
+	Bytes() []byte
+}
+
 // PublicKey is an ECDH public key, usually a peer's ECDH share sent over the wire.
 //
 // The encoding of the key is specific to the curve.
 type PublicKey struct {
-	curve     Curve
-	publicKey []byte
+	curve Curve
+	pub   publicKey
 }
 
 // Bytes returns a copy of the encoding of the public key.
 func (k *PublicKey) Bytes() []byte {
-	// Copy the public key to a fixed size buffer that can get allocated on the
-	// caller's stack after inlining.
-	var buf [56]byte
-	return append(buf[:0], k.publicKey...)
+	return k.pub.Bytes()
 }
 
 // Equal returns whether x represents the same public key as k.
@@ -65,33 +72,32 @@ func (k *PublicKey) Equal(x crypto.PublicKey) bool {
 	if !ok {
 		return false
 	}
-	return k.curve == xx.curve &&
-		subtle.ConstantTimeCompare(k.publicKey, xx.publicKey) == 1
+	if k.curve != xx.curve {
+		return false
+	}
+	return k.pub.Equal(xx.pub)
 }
 
 func (k *PublicKey) Curve() Curve {
 	return k.curve
 }
 
-// KeyExchanger is an interface for an opaque private key that can be used for
-// key exchange operations. For example, an ECDH key kept in a hardware module.
-//
-// It is implemented by [PrivateKey].
-type KeyExchanger interface {
-	PublicKey() *PublicKey
-	Curve() Curve
-	ECDH(*PublicKey) ([]byte, error)
+// privateKey is the internal representation of a private key held by a Group
+// implementation. It adapts the private key types of the supported backends
+// [*crypto/ecdh.PrivateKey], [*dh.PrivateKey] and other types to what PrivateKey needs:
+// comparison via crypto.PrivateKey and the group-specific Bytes encoding.
+type privateKey interface {
+	libcrypto.PrivateKey
+	Bytes() []byte
 }
-
-var _ KeyExchanger = (*PrivateKey)(nil)
 
 // PrivateKey is an ECDH private key, usually kept secret.
 //
 // The encoding of the key is specific to the curve.
 type PrivateKey struct {
-	curve      Curve
-	privateKey []byte
-	publicKey  *PublicKey
+	curve Curve
+	priv  privateKey
+	pub   *PublicKey
 }
 
 // ECDH performs an ECDH exchange and returns the shared secret. The [PrivateKey]
@@ -105,10 +111,7 @@ func (k *PrivateKey) ECDH(remote *PublicKey) ([]byte, error) {
 
 // Bytes returns a copy of the encoding of the private key.
 func (k *PrivateKey) Bytes() []byte {
-	// Copy the private key to a fixed size buffer that can get allocated on the
-	// caller's stack after inlining.
-	var buf [56]byte
-	return append(buf[:0], k.privateKey...)
+	return k.priv.Bytes()
 }
 
 // Equal returns whether x represents the same private key as k.
@@ -123,8 +126,10 @@ func (k *PrivateKey) Equal(x crypto.PrivateKey) bool {
 	if !ok {
 		return false
 	}
-	return k.curve == xx.curve &&
-		subtle.ConstantTimeCompare(k.privateKey, xx.privateKey) == 1
+	if k.curve != xx.curve {
+		return false
+	}
+	return k.priv.Equal(xx.priv)
 }
 
 func (k *PrivateKey) Curve() Curve {
@@ -132,7 +137,7 @@ func (k *PrivateKey) Curve() Curve {
 }
 
 func (k *PrivateKey) PublicKey() *PublicKey {
-	return k.publicKey
+	return k.pub
 }
 
 // Public implements the implicit interface of all standard library private

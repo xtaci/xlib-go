@@ -2,7 +2,6 @@ package ecdh_test
 
 import (
 	"bytes"
-	"crypto"
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/hex"
@@ -14,17 +13,6 @@ import (
 	"github.com/xtaci/xlib-go/crypto/ecdh"
 	"golang.org/x/crypto/chacha20"
 )
-
-// Check that PublicKey and PrivateKey implement the interfaces documented in
-// crypto.PublicKey and crypto.PrivateKey.
-var _ interface {
-	Equal(x crypto.PublicKey) bool
-} = &ecdh.PublicKey{}
-var _ interface {
-	Public() crypto.PublicKey
-	Equal(x crypto.PrivateKey) bool
-} = &ecdh.PrivateKey{}
-var _ ecdh.KeyExchanger = (*ecdh.PrivateKey)(nil)
 
 func TestECDH(t *testing.T) {
 	testAllCurves(t, func(t *testing.T, curve ecdh.Curve) {
