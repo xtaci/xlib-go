@@ -311,7 +311,7 @@ func BenchmarkFFDH(b *testing.B) {
 
 		var allocationsSink byte
 
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			key, err := group.GenerateKey(rand)
 			if err != nil {
 				b.Fatal(err)
