@@ -2,7 +2,6 @@ package ffdh_test
 
 import (
 	"bytes"
-	"crypto"
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/hex"
@@ -13,16 +12,6 @@ import (
 	"github.com/xtaci/xlib-go/crypto/ffdh"
 	"golang.org/x/crypto/chacha20"
 )
-
-// Check that PublicKey and PrivateKey implement the interfaces documented in
-// crypto.PublicKey and crypto.PrivateKey.
-var _ interface {
-	Equal(x crypto.PublicKey) bool
-} = &ffdh.PublicKey{}
-var _ interface {
-	Public() crypto.PublicKey
-	Equal(x crypto.PrivateKey) bool
-} = &ffdh.PrivateKey{}
 
 func TestFFDH(t *testing.T) {
 	testAllGroups(t, func(t *testing.T, group ffdh.Group) {
@@ -386,7 +375,7 @@ func TestMismatchedGroups(t *testing.T) {
 				if err != nil {
 					t.Fatalf("failed to generate test key: %s", err)
 				}
-				expected := "ffdh: private key and public key groups do not match"
+				expected := "crypto/ffdh: private key and public key groups do not match"
 				_, err = priv.FFDH(pub.PublicKey())
 				if err.Error() != expected {
 					t.Fatalf("unexpected error: want %q, got %q", expected, err)

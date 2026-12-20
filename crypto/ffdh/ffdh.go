@@ -3,9 +3,10 @@ package ffdh
 
 import (
 	"crypto"
-	"crypto/subtle"
 	"errors"
 	"io"
+
+	"github.com/xtaci/xlib-go/crypto/internal/dh"
 )
 
 // Group is a finite field Diffie-Hellman group.
@@ -43,15 +44,12 @@ type Group interface {
 // The encoding of the key is specific to the group.
 type PublicKey struct {
 	group Group
-	pub   []byte
+	pub   *dh.PublicKey
 }
 
 // Bytes returns a copy of the encoding of the public key.
 func (k *PublicKey) Bytes() []byte {
-	// Copy the public key to a fixed size buffer that can get allocated on the
-	// caller's stack after inlining.
-	var buf [1024]byte
-	return append(buf[:0], k.pub...)
+	return k.pub.Bytes()
 }
 
 // Equal returns whether x represents the same public key as k.
@@ -66,7 +64,7 @@ func (k *PublicKey) Equal(x crypto.PublicKey) bool {
 	if k.group != xx.group {
 		return false
 	}
-	return subtle.ConstantTimeCompare(k.pub, xx.pub) == 1
+	return k.pub.Equal(xx.pub)
 }
 
 func (k *PublicKey) Group() Group {
@@ -78,7 +76,7 @@ func (k *PublicKey) Group() Group {
 // The encoding of the key is specific to the group.
 type PrivateKey struct {
 	group Group
-	priv  []byte
+	priv  *dh.PrivateKey
 	pub   *PublicKey
 }
 
@@ -86,17 +84,14 @@ type PrivateKey struct {
 // and [PublicKey] must use the same group.
 func (k *PrivateKey) FFDH(remote *PublicKey) ([]byte, error) {
 	if k.group != remote.group {
-		return nil, errors.New("ffdh: private key and public key groups do not match")
+		return nil, errors.New("crypto/ffdh: private key and public key groups do not match")
 	}
 	return k.group.ffdh(k, remote)
 }
 
 // Bytes returns a copy of the encoding of the private key.
 func (k *PrivateKey) Bytes() []byte {
-	// Copy the private key to a fixed size buffer that can get allocated on the
-	// caller's stack after inlining.
-	var buf [1024]byte
-	return append(buf[:0], k.priv...)
+	return k.priv.Bytes()
 }
 
 // Equal returns whether x represents the same private key as k.
@@ -111,7 +106,7 @@ func (k *PrivateKey) Equal(x crypto.PrivateKey) bool {
 	if k.group != xx.group {
 		return false
 	}
-	return subtle.ConstantTimeCompare(k.priv, xx.priv) == 1
+	return k.priv.Equal(xx.priv)
 }
 
 func (k *PrivateKey) Group() Group {
