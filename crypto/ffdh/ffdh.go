@@ -1,8 +1,4 @@
-// Copyright 2025 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
-// Package ffdh implements RFC 7919 Finite Field Diffie-Hellman.
+// Package ffdh implements finite field Diffie-Hellman key exchange.
 package ffdh
 
 import (
@@ -12,6 +8,7 @@ import (
 	"io"
 )
 
+// Group is a finite field Diffie-Hellman group.
 type Group interface {
 	// GenerateKey generates a random PrivateKey.
 	//
@@ -22,28 +19,28 @@ type Group interface {
 
 	// NewPrivateKey checks that key is valid and returns a PrivateKey.
 	//
-	// Implementations should perform the appropriate, group-specific validation
-	// of the provided key bytes.
+	// Implementations perform group-specific validation of the provided key
+	// bytes.
 	NewPrivateKey(key []byte) (*PrivateKey, error)
 
 	// NewPublicKey checks that key is valid and returns a PublicKey.
 	//
-	// Implementations should perform the appropriate, group-specific validation
-	// of the provided encoding.
+	// Implementations perform group-specific validation of the provided
+	// encoding.
 	NewPublicKey(key []byte) (*PublicKey, error)
 
 	// ffdh performs an FFDH exchange and returns the shared secret. It's exposed
 	// as the PrivateKey.FFDH method.
 	//
-	// The private method also allow us to expand the FFDH interface with more
+	// The private method also allows us to expand the FFDH interface with more
 	// methods in the future without breaking backwards compatibility.
 	ffdh(local *PrivateKey, remote *PublicKey) ([]byte, error)
 }
 
-// PublicKey is an FFDH public key, usually a peer's FFDH share sent over the wire.
+// PublicKey is an FFDH public key, usually a peer's FFDH share sent over the
+// wire.
 //
-// These keys can be parsed with [crypto/x509.ParsePKIXPublicKey] and encoded
-// with [crypto/x509.MarshalPKIXPublicKey].
+// The encoding of the key is specific to the group.
 type PublicKey struct {
 	group Group
 	pub   []byte
@@ -78,8 +75,7 @@ func (k *PublicKey) Group() Group {
 
 // PrivateKey is an FFDH private key, usually kept secret.
 //
-// These keys can be parsed with [crypto/x509.ParsePKCS8PrivateKey] and encoded
-// with [crypto/x509.MarshalPKCS8PrivateKey].
+// The encoding of the key is specific to the group.
 type PrivateKey struct {
 	group Group
 	priv  []byte

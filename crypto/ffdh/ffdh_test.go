@@ -1,7 +1,3 @@
-// Copyright 2025 The Go Authors. All rights reserved.
-// Use of this source code is governed by a BSD-style
-// license that can be found in the LICENSE file.
-
 package ffdh_test
 
 import (
@@ -9,11 +5,9 @@ import (
 	"crypto"
 	"crypto/cipher"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
-	"strings"
 	"testing"
 
 	"github.com/xtaci/xlib-go/crypto/ffdh"
@@ -97,13 +91,14 @@ func TestGenerateKey(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// GenerateKey does rejection sampling. If the masking works correctly,
-		// the probability of a rejection is 1-ord(G)/2^ceil(log2(ord(G))),
-		// which for all groups is small enough (at most 2^-32, for P-256) that
-		// a bit flip is more likely to make this test fail than bad luck.
-		// Account for the extra MaybeReadByte byte, too.
-		if got, expected := r.n, len(k.Bytes())+1; got > expected {
-			t.Errorf("expected GenerateKey to consume at most %v bytes, got %v", expected, got)
+		// GenerateKey reads group.size bytes per attempt and retries until the
+		// private key is in range, so every attempt consumes exactly
+		// len(k.Bytes()) bytes.
+		if r.n < len(k.Bytes()) || r.n%len(k.Bytes()) != 0 {
+			t.Errorf("expected GenerateKey to consume a multiple of %v bytes, got %v", len(k.Bytes()), r.n)
+		}
+		if len(k.PublicKey().Bytes()) != len(k.Bytes()) {
+			t.Errorf("private and public key sizes differ: %d vs %d", len(k.Bytes()), len(k.PublicKey().Bytes()))
 		}
 	})
 }
@@ -164,13 +159,13 @@ func TestVectors(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(secret, hexDecode(t, v.SharedSecret)) {
-			t.Errorf("shared secret does not match: %x %x %s %x", secret, sha256.Sum256(secret), v.SharedSecret,
-				sha256.Sum256(hexDecode(t, v.SharedSecret)))
+			t.Errorf("shared secret does not match: got %x want %s", secret, v.SharedSecret)
 		}
 	})
 }
 
 func hexDecode(t *testing.T, s string) []byte {
+	t.Helper()
 	b, err := hex.DecodeString(s)
 	if err != nil {
 		t.Fatal("invalid hex string:", s)
@@ -185,6 +180,21 @@ func TestString(t *testing.T) {
 			t.Errorf("unexpected Group string encoding: %q", s)
 		}
 	})
+	if ffdh.FFDHE2048() != ffdh.FFDHE2048() {
+		t.Error("FFDHE2048 did not return the same Group value")
+	}
+	if ffdh.FFDHE3072() != ffdh.FFDHE3072() {
+		t.Error("FFDHE3072 did not return the same Group value")
+	}
+	if ffdh.FFDHE4096() != ffdh.FFDHE4096() {
+		t.Error("FFDHE4096 did not return the same Group value")
+	}
+	if ffdh.FFDHE6144() != ffdh.FFDHE6144() {
+		t.Error("FFDHE6144 did not return the same Group value")
+	}
+	if ffdh.FFDHE8192() != ffdh.FFDHE8192() {
+		t.Error("FFDHE8192 did not return the same Group value")
+	}
 }
 
 var invalidPrivateKeys = map[ffdh.Group][]string{
@@ -213,8 +223,6 @@ func TestNewPrivateKey(t *testing.T) {
 				t.Errorf("unexpectedly accepted %q", input)
 			} else if k != nil {
 				t.Error("PrivateKey was not nil on error")
-			} else if strings.Contains(err.Error(), "boringcrypto") {
-				t.Errorf("boringcrypto error leaked out: %v", err)
 			}
 		}
 	})
@@ -281,8 +289,6 @@ func TestNewPublicKey(t *testing.T) {
 				t.Errorf("unexpectedly accepted %q", input)
 			} else if k != nil {
 				t.Error("PublicKey was not nil on error")
-			} else if strings.Contains(err.Error(), "boringcrypto") {
-				t.Errorf("boringcrypto error leaked out: %v", err)
 			}
 		}
 	})
