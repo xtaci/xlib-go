@@ -54,7 +54,7 @@ func (n *Nat) String() string {
 // *nat values for quick.Check invocations.
 func (*Nat) Generate(r *rand.Rand, size int) reflect.Value {
 	limbs := make([]uint, size)
-	for i := 0; i < size; i++ {
+	for i := range size {
 		limbs[i] = uint(r.Uint64()) & ((1 << _W) - 2)
 	}
 	return reflect.ValueOf(&Nat{limbs})
@@ -538,7 +538,7 @@ func makeBenchmarkModulus() *Modulus {
 
 func makeBenchmarkValue() *Nat {
 	x := make([]uint, 32)
-	for i := 0; i < 32; i++ {
+	for i := range 32 {
 		x[i]--
 	}
 	return &Nat{limbs: x}
@@ -546,7 +546,7 @@ func makeBenchmarkValue() *Nat {
 
 func makeBenchmarkExponent() []byte {
 	e := make([]byte, 256)
-	for i := 0; i < 32; i++ {
+	for i := range 32 {
 		e[i] = 0xFF
 	}
 	return e
@@ -558,7 +558,7 @@ func BenchmarkModAdd(b *testing.B) {
 	m := makeBenchmarkModulus()
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		x.Add(y, m)
 	}
 }
@@ -569,7 +569,7 @@ func BenchmarkModSub(b *testing.B) {
 	m := makeBenchmarkModulus()
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		x.Sub(y, m)
 	}
 }
@@ -579,7 +579,7 @@ func BenchmarkMontgomeryRepr(b *testing.B) {
 	m := makeBenchmarkModulus()
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		x.montgomeryRepresentation(m)
 	}
 }
@@ -591,7 +591,7 @@ func BenchmarkMontgomeryMul(b *testing.B) {
 	m := makeBenchmarkModulus()
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		out.montgomeryMul(x, y, m)
 	}
 }
@@ -602,7 +602,7 @@ func BenchmarkModMul(b *testing.B) {
 	m := makeBenchmarkModulus()
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		x.Mul(y, m)
 	}
 }
@@ -617,7 +617,7 @@ func BenchmarkExpBig(b *testing.B) {
 	n.Add(n, one)
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		out.Exp(x, e, n)
 	}
 }
@@ -629,7 +629,7 @@ func BenchmarkExp(b *testing.B) {
 	m := makeBenchmarkModulus()
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		out.Exp(x, e, m)
 	}
 }

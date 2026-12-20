@@ -7,6 +7,7 @@ package bigmod
 import (
 	"errors"
 	"math/bits"
+	"slices"
 
 	"github.com/xtaci/xlib-go/encoding/byteorder"
 )
@@ -119,8 +120,8 @@ func (x *Nat) resetToBytes(b []byte) *Nat {
 func (x *Nat) trim() *Nat {
 	// Trim most significant (trailing in little-endian) zero limbs.
 	// We assume comparison with zero (but not the branch) is constant time.
-	for i := len(x.limbs) - 1; i >= 0; i-- {
-		if x.limbs[i] != 0 {
+	for i, v := range slices.Backward(x.limbs) {
+		if v != 0 {
 			break
 		}
 		x.limbs = x.limbs[:i]
@@ -158,7 +159,7 @@ func (x *Nat) Bytes(m *Modulus) []byte {
 	i := m.Size()
 	bytes := make([]byte, i)
 	for _, limb := range x.limbs {
-		for j := 0; j < _S; j++ {
+		for range _S {
 			i--
 			if i < 0 {
 				if limb == 0 {
@@ -257,7 +258,7 @@ func (x *Nat) Equal(y *Nat) choice {
 	yLimbs := y.limbs[:size]
 
 	equal := yes
-	for i := 0; i < size; i++ {
+	for i := range size {
 		equal &= ctEq(xLimbs[i], yLimbs[i])
 	}
 	return equal
@@ -272,7 +273,7 @@ func (x *Nat) IsZero() choice {
 	xLimbs := x.limbs[:size]
 
 	zero := yes
-	for i := 0; i < size; i++ {
+	for i := range size {
 		zero &= ctEq(xLimbs[i], 0)
 	}
 	return zero
@@ -344,7 +345,7 @@ func (x *Nat) cmpGeq(y *Nat) choice {
 	yLimbs := y.limbs[:size]
 
 	var c uint
-	for i := 0; i < size; i++ {
+	for i := range size {
 		_, c = bits.Sub(xLimbs[i], yLimbs[i], c)
 	}
 	// If there was a carry, then subtracting y underflowed, so
@@ -364,7 +365,7 @@ func (x *Nat) assign(on choice, y *Nat) *Nat {
 	yLimbs := y.limbs[:size]
 
 	mask := ctMask(on)
-	for i := 0; i < size; i++ {
+	for i := range size {
 		xLimbs[i] ^= mask & (xLimbs[i] ^ yLimbs[i])
 	}
 	return x
@@ -381,7 +382,7 @@ func (x *Nat) add(y *Nat) (c uint) {
 	xLimbs := x.limbs[:size]
 	yLimbs := y.limbs[:size]
 
-	for i := 0; i < size; i++ {
+	for i := range size {
 		xLimbs[i], c = bits.Add(xLimbs[i], yLimbs[i], c)
 	}
 	return
@@ -398,7 +399,7 @@ func (x *Nat) sub(y *Nat) (c uint) {
 	xLimbs := x.limbs[:size]
 	yLimbs := y.limbs[:size]
 
-	for i := 0; i < size; i++ {
+	for i := range size {
 		xLimbs[i], c = bits.Sub(xLimbs[i], yLimbs[i], c)
 	}
 	return
@@ -545,7 +546,7 @@ func minusInverseModW(x uint) uint {
 	//
 	// See https://crypto.stackexchange.com/a/47496.
 	y := x
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		y = y * (2 - x*y)
 	}
 	return -y
@@ -633,7 +634,7 @@ func (x *Nat) shiftIn(y uint, m *Modulus) *Nat {
 		carry := (y >> i) & 1
 		var borrow uint
 		mask := ctMask(needSubtraction)
-		for i := 0; i < size; i++ {
+		for i := range size {
 			l := xLimbs[i] ^ (mask & (xLimbs[i] ^ dLimbs[i]))
 			xLimbs[i], carry = bits.Add(l, l, carry)
 			dLimbs[i], borrow = bits.Sub(xLimbs[i], mLimbs[i], borrow)
@@ -663,10 +664,7 @@ func (out *Nat) Mod(x *Nat, m *Modulus) *Nat {
 	i := len(x.limbs) - 1
 	// For the first N - 1 limbs we can skip the actual shifting and position
 	// them at the shifted position, which starts at min(N - 2, i).
-	start := len(m.nat.limbs) - 2
-	if i < start {
-		start = i
-	}
+	start := min(i, len(m.nat.limbs)-2)
 	for j := start; j >= 0; j-- {
 		out.limbs[j] = x.limbs[i]
 		i--
@@ -804,7 +802,7 @@ func (x *Nat) montgomeryMul(a *Nat, b *Nat, m *Modulus) *Nat {
 		// Implementations of Modular Exponentiation" by Shay Gueron
 		// [https://eprint.iacr.org/2011/239.pdf].
 		var c uint
-		for i := 0; i < n; i++ {
+		for i := range n {
 			_ = T[n+i] // bounds check elimination hint
 
 			// Step 1 (T = a × b) is computed as a large pen-and-paper column
@@ -860,7 +858,7 @@ func (x *Nat) montgomeryMul(a *Nat, b *Nat, m *Modulus) *Nat {
 		const n = 1024 / _W // compiler hint
 		T := make([]uint, n*2)
 		var c uint
-		for i := 0; i < n; i++ {
+		for i := range n {
 			d := bLimbs[i]
 			c1 := addMulVVW1024(&T[i], &aLimbs[0], d)
 			Y := T[i] * m.m0inv
@@ -874,7 +872,7 @@ func (x *Nat) montgomeryMul(a *Nat, b *Nat, m *Modulus) *Nat {
 		const n = 1536 / _W // compiler hint
 		T := make([]uint, n*2)
 		var c uint
-		for i := 0; i < n; i++ {
+		for i := range n {
 			d := bLimbs[i]
 			c1 := addMulVVW1536(&T[i], &aLimbs[0], d)
 			Y := T[i] * m.m0inv
@@ -888,7 +886,7 @@ func (x *Nat) montgomeryMul(a *Nat, b *Nat, m *Modulus) *Nat {
 		const n = 2048 / _W // compiler hint
 		T := make([]uint, n*2)
 		var c uint
-		for i := 0; i < n; i++ {
+		for i := range n {
 			d := bLimbs[i]
 			c1 := addMulVVW2048(&T[i], &aLimbs[0], d)
 			Y := T[i] * m.m0inv
@@ -951,7 +949,7 @@ func (x *Nat) Mul(y *Nat, m *Modulus) *Nat {
 		T = T[:n*2]
 
 		// T = x * y
-		for i := 0; i < n; i++ {
+		for i := range n {
 			T[n+i] = addMulVVW(T[i:n+i], xLimbs, yLimbs[i])
 		}
 
@@ -963,21 +961,21 @@ func (x *Nat) Mul(y *Nat, m *Modulus) *Nat {
 	case 1024 / _W:
 		const n = 1024 / _W // compiler hint
 		T := make([]uint, n*2)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			T[n+i] = addMulVVW1024(&T[i], &xLimbs[0], yLimbs[i])
 		}
 		return x.Mod(&Nat{limbs: T}, m)
 	case 1536 / _W:
 		const n = 1536 / _W // compiler hint
 		T := make([]uint, n*2)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			T[n+i] = addMulVVW1536(&T[i], &xLimbs[0], yLimbs[i])
 		}
 		return x.Mod(&Nat{limbs: T}, m)
 	case 2048 / _W:
 		const n = 2048 / _W // compiler hint
 		T := make([]uint, n*2)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			T[n+i] = addMulVVW2048(&T[i], &xLimbs[0], yLimbs[i])
 		}
 		return x.Mod(&Nat{limbs: T}, m)
