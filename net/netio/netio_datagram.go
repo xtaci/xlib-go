@@ -5,6 +5,7 @@ import (
 	"net"
 	"time"
 
+	libio "github.com/xtaci/xlib-go/io"
 	liberrors "github.com/xtaci/xlib-go/net/errors"
 )
 
@@ -70,12 +71,12 @@ func CopyDatagram(dst, src net.Conn, mss int) (written int64, err error) {
 			if nw < 0 || nr < nw {
 				nw = 0
 				if ew == nil {
-					ew = errInvalidWrite
+					ew = libio.ErrInvalidWrite
 				}
 			}
 			if liberrors.WriteIgnoreable(ew) {
 				if nw != 0 {
-					err = errInvalidWrite
+					err = libio.ErrInvalidWrite
 					break
 				}
 				continue

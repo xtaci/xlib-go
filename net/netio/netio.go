@@ -1,13 +1,9 @@
 package netio
 
 import (
-	"errors"
 	"io"
 	"net"
 )
-
-// errInvalidWrite means that a write returned an impossible count.
-var errInvalidWrite = errors.New("invalid write result")
 
 // Copy copies from src to dst until EOF on src or a non-ignorable error.
 //

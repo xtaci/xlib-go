@@ -1,5 +1,7 @@
 github.com/puzpuzpuz/xsync/v4 v4.5.1 h1:now61jd6fUQeohOXOb5+lXwyc8CXSCN4Y43RTITVq30=
 github.com/puzpuzpuz/xsync/v4 v4.5.1/go.mod h1:VJDmTCJMBt8igNxnkQd86r+8KUeN1quSfNKu5bLYFQo=
+gitlab.com/go-extension/io v0.0.0-20261221094658-c48bc7ddff94 h1:2LO3hSxtAFNmP79SB1vloFG67nyYuPRzTO1XIiupsqQ=
+gitlab.com/go-extension/io v0.0.0-20261221094658-c48bc7ddff94/go.mod h1:Go1VDtYareiuaJX73y+zilcSo7yEXl2S/50bhQxzogU=
 gitlab.com/go-extension/rand v0.0.0-20261128182600-756dfcfec01a h1:Vkc46ACHv41BCSSkEUQHzWKvn0eITfUAWRXg3wJWdxg=
 gitlab.com/go-extension/rand v0.0.0-20261128182600-756dfcfec01a/go.mod h1:nRmjyZOSF6N/6yuRl7ui9wKb1DjMX9ELGzOwELwWVSU=
 golang.org/x/crypto v0.47.0 h1:V6e3FRj+n4dbpw86FJ8Fv7XVOql7TEwpHapKoMJ/GO8=
