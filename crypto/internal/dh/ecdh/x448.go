@@ -11,7 +11,7 @@ import (
 	"github.com/xtaci/xlib-go/crypto/internal/edwards448/field"
 )
 
-var (
+const (
 	x448PublicKeySize    = 56
 	x448PrivateKeySize   = 56
 	x448SharedSecretSize = 56
@@ -124,7 +124,7 @@ func x448ScalarBaseMult(dst, scalar []byte) {
 	const n = 448
 	const h = 2
 	swap := 1
-	for s := 0; s < n-h; s++ {
+	for s := range n-h {
 		bit := int((e[(s+h)/8] >> uint((s+h)&7)) & 1)
 		w[0].SetBytes(x448BasepointTable[s*56 : (s+1)*56])
 		x448DiffAdd(&w, swap^bit)
