@@ -98,7 +98,7 @@ func newPrivateKeyFromSeed(priv *PrivateKey, seed []byte) (*PrivateKey, error) {
 func precomputePrivateKey(priv *PrivateKey) {
 	// h = SHAKE256(seed, 114)
 	var h [digestSize]byte
-	var hs sha3.SHAKE
+	hs := sha3.NewSHAKE256()
 	hs.Write(priv.seed[:])
 	hs.Read(h[:])
 
@@ -128,7 +128,7 @@ func newPrivateKey(priv *PrivateKey, privBytes []byte) (*PrivateKey, error) {
 	copy(priv.seed[:], privBytes[:SeedSize])
 
 	var h [digestSize]byte
-	var hs sha3.SHAKE
+	hs := sha3.NewSHAKE256()
 	hs.Write(priv.seed[:])
 	hs.Read(h[:])
 
@@ -218,7 +218,7 @@ func signCtx(signature []byte, priv *PrivateKey, message []byte, context string)
 
 func signWithDom(signature []byte, priv *PrivateKey, message []byte, domPrefix, context string) []byte {
 	// r = SHAKE256(dom4(phflag, context) || prefix || PH(M), 114)
-	var mh sha3.SHAKE
+	mh := sha3.NewSHAKE256()
 	mh.Write([]byte(domPrefix))
 	mh.Write([]byte{byte(len(context))})
 	mh.Write([]byte(context))
@@ -234,7 +234,7 @@ func signWithDom(signature []byte, priv *PrivateKey, message []byte, domPrefix, 
 	R := (&edwards448.Point{}).ScalarBaseMult(r)
 
 	// k = SHAKE256(dom4(phflag, context) || R || A || PH(M), 114)
-	var kh sha3.SHAKE
+	kh := sha3.NewSHAKE256()
 	kh.Write([]byte(domPrefix))
 	kh.Write([]byte{byte(len(context))})
 	kh.Write([]byte(context))
@@ -291,7 +291,7 @@ func verifyWithDom(pub *PublicKey, message, sig []byte, domPrefix, context strin
 		return errors.New("ed448: bad public key")
 	}
 
-	var kh sha3.SHAKE
+	kh := sha3.NewSHAKE256()
 	kh.Write([]byte(domPrefix))
 	kh.Write([]byte{byte(len(context))})
 	kh.Write([]byte(context))
