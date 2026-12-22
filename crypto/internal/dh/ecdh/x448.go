@@ -46,8 +46,7 @@ func (c *X448Curve) NewPrivateKey(key []byte) (*dh.PrivateKey, error) {
 		return nil, errors.New("crypto/internal/dh/ecdh: invalid private key size")
 	}
 	publicKey := make([]byte, x448PublicKeySize)
-	x448Basepoint := [56]byte{5}
-	x448ScalarMult(publicKey, key, x448Basepoint[:])
+	x448ScalarBaseMult(publicKey, key)
 	// We don't check for the all-zero public key here because the scalar is
 	// never zero because of clamping, and the basepoint is not the identity in
 	// the prime-order subgroup(s).
@@ -78,6 +77,108 @@ func (c *X448Curve) DH(local *dh.PrivateKey, remote *dh.PublicKey) ([]byte, erro
 		return nil, errors.New("crypto/internal/dh/ecdh: bad X448 remote ECDH input: low order point")
 	}
 	return out, nil
+}
+
+// x448BasepointS and x448BasepointGS are the x-coordinates of the initial
+// ladder points S and G-S, where G is the X448 base point (u = 5) and
+// x(S) = -1.
+var (
+	x448BasepointS = [56]byte{
+		0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xfe, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+	}
+	x448BasepointGS = [56]byte{
+		0x20, 0x27, 0x9d, 0xc9, 0x7d, 0x19, 0xb1, 0xac,
+		0xf8, 0xba, 0x69, 0x1c, 0xff, 0x33, 0xac, 0x23,
+		0x51, 0x1b, 0xce, 0x3a, 0x64, 0x65, 0xbd, 0xf1,
+		0x23, 0xf8, 0xc1, 0x84, 0x9d, 0x45, 0x54, 0x29,
+		0x67, 0xb9, 0x81, 0x1c, 0x03, 0xd1, 0xcd, 0xda,
+		0x7b, 0xeb, 0xff, 0x1a, 0x88, 0x03, 0xcf, 0x3a,
+		0x42, 0x44, 0x32, 0x01, 0x25, 0xb7, 0xfa, 0xf0,
+	}
+)
+
+// x448ScalarBaseMult sets dst to scalar times the X448 base point. It uses a
+// precomputed table and a fixed-base ladder (Joye's right-to-left ladder as
+// described in "How to precompute a ladder", SAC 2017).
+func x448ScalarBaseMult(dst, scalar []byte) {
+	var e [56]byte
+
+	copy(e[:], scalar[:])
+	e[0] &= 252
+	e[55] |= 128
+
+	// w[0] holds the table value for the current step. w[1], w[2] and w[3],
+	// w[4] are the projective (x, z) coordinates of the two ladder points.
+	var w [5]field.Element
+	w[1].SetBytes(x448BasepointS[:])
+	w[2].One()
+	w[3].SetBytes(x448BasepointGS[:])
+	w[4].One()
+
+	const n = 448
+	const h = 2
+	swap := 1
+	for s := 0; s < n-h; s++ {
+		bit := int((e[(s+h)/8] >> uint((s+h)&7)) & 1)
+		w[0].SetBytes(x448BasepointTable[s*56 : (s+1)*56])
+		x448DiffAdd(&w, swap^bit)
+		swap = bit
+	}
+	for range h {
+		x448Double(&w[1], &w[2])
+	}
+
+	w[2].Invert(&w[2])
+	w[1].Multiply(&w[1], &w[2])
+	copy(dst, w[1].Bytes())
+}
+
+// x448DiffAdd performs a differential addition on the two projective points
+// in w, swapping them first if b is 1. w[0] is the precomputed value
+// (x(2^s G)+1)/(x(2^s G)-1) for the current step.
+func x448DiffAdd(w *[5]field.Element, b int) {
+	mu, x1, z1, x2, z2 := &w[0], &w[1], &w[2], &w[3], &w[4]
+
+	x1.Swap(x2, b)
+	z1.Swap(z2, b)
+
+	var t field.Element
+	t.Add(x1, z1)
+	z1.Subtract(x1, z1)
+	x1.Set(&t)
+
+	z1.Multiply(z1, mu)
+
+	t.Add(x1, z1)
+	z1.Subtract(x1, z1)
+	x1.Set(&t)
+
+	x1.Square(x1)
+	z1.Square(z1)
+	x1.Multiply(x1, z2)
+	z1.Multiply(z1, x2)
+}
+
+// x448Double replaces the projective point (x, z) with its double.
+func x448Double(x, z *field.Element) {
+	var t0, t1 field.Element
+
+	t0.Add(x, z)
+	t1.Subtract(x, z)
+	x.Square(&t0)
+	z.Square(&t1)
+
+	t0.Subtract(x, z)
+	t1.Mult32(&t0, 39082)
+	t1.Add(&t1, z)
+	x.Multiply(x, z)
+	z.Multiply(&t0, &t1)
 }
 
 func x448ScalarMult(dst, scalar, point []byte) {
