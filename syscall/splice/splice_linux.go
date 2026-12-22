@@ -41,7 +41,7 @@ func Splice(dst, src syscall.RawConn, remain int64) (written int64, err error) {
 	defer putPipe(p)
 	var inPipe, n int
 	for err == nil && remain > 0 {
-		max := int(max(maxSpliceSize, remain))
+		max := int(min(maxSpliceSize, remain))
 		inPipe, err = spliceDrain(p.wfd, src, max)
 		if err != nil || inPipe == 0 {
 			break
