@@ -130,7 +130,7 @@ func splicePump(sock syscall.RawConn, pipefd int, inPipe int) (written int, err 
 		return true
 	})
 	if ew != nil {
-		return 0, ew
+		return written, ew
 	}
 	return
 }
