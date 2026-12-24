@@ -147,9 +147,9 @@ func MaxNonceLength(pdatalen int) int {
 }
 
 func (c *ccm) cbcRound(mac, data []byte) {
-	for i := range ccmBlockSize {
-		mac[i] ^= data[i]
-	}
+	_, _ = mac[ccmBlockSize-1], data[ccmBlockSize-1]
+	binary.NativeEndian.PutUint64(mac, binary.NativeEndian.Uint64(mac)^binary.NativeEndian.Uint64(data))
+	binary.NativeEndian.PutUint64(mac[8:], binary.NativeEndian.Uint64(mac[8:])^binary.NativeEndian.Uint64(data[8:]))
 	c.b.Encrypt(mac, mac)
 }
 
@@ -284,18 +284,19 @@ func (c *ccm) Open(dst, nonce, ciphertext, adata []byte) ([]byte, error) {
 	iv[len(iv)-1] |= 1
 	stream := cipher.NewCTR(c.b, iv[:])
 
-	// Cannot decrypt directly to dst since we're not supposed to
-	// reveal the plaintext to the caller if authentication fails.
-	plaintext := make([]byte, len(ciphertextWithoutTag))
+	ret, plaintext := sliceForAppend(dst, len(ciphertextWithoutTag))
 	stream.XORKeyStream(plaintext, ciphertextWithoutTag)
 	expectedTag, err := c.tag(nonce, plaintext, adata)
 	if err != nil {
+		clear(plaintext)
 		return nil, err
 	}
 
 	if subtle.ConstantTimeCompare(tag, expectedTag) != 1 {
+		// Do not reveal the plaintext to the caller.
+		clear(plaintext)
 		return nil, errOpen
 	}
 
-	return append(dst, plaintext...), nil
+	return ret, nil
 }
