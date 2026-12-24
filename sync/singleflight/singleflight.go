@@ -1,22 +1,15 @@
-// Copyright (c) Tailscale Inc & contributors
-// SPDX-License-Identifier: BSD-3-Clause
 
 // Copyright 2013 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
+//
+// Copyright (c) Tailscale Inc & contributors
+// Copyright (c) 2026 Coia Prant
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package singleflight provides a duplicate function call suppression
 // mechanism.
-//
-// This is a Tailscale fork of Go's singleflight package which has had several
-// homes in the past:
-//
-//   - https://github.com/golang/go/commit/61d3b2db6292581fc07a3767ec23ec94ad6100d1
-//   - https://github.com/golang/groupcache/tree/master/singleflight
-//   - https://pkg.go.dev/golang.org/x/sync/singleflight
-//
-// This fork adds generics.
-package singleflight // import "tailscale.com/util/singleflight"
+package singleflight
 
 import (
 	"bytes"
@@ -26,7 +19,6 @@ import (
 	"runtime"
 	"runtime/debug"
 	"sync"
-	"sync/atomic"
 )
 
 // errGoexit indicates the runtime.Goexit was called in
@@ -72,10 +64,42 @@ type call[V any] struct {
 	dups  int
 	chans []chan<- Result[V]
 
-	// These fields are only written when the call is being created, and
-	// only in the DoChanContext method.
-	cancel     context.CancelFunc
-	ctxWaiters atomic.Int64
+	// cancel is only written when the call is being created, and only in the
+	// DoChanContext method. It is nil if the call was created by another one.
+	cancel context.CancelFunc
+
+	// waiters is the number of callers waiting on a call with a non-nil
+	// cancel. It is protected by the singleflight mutex. Callers without a
+	// context never leave.
+	waiters int
+}
+
+func (c *call[V]) addWaiter() {
+	if c.cancel != nil {
+		c.waiters++
+	}
+}
+
+// removeWaiter removes a caller of DoChanContext, and reports whether it was
+// the last one, in which case the call must be canceled. New callers do not join
+// a canceled call.
+func (g *Group[K, V]) removeWaiter(c *call[V], key K) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if c.cancel == nil {
+		return false
+	}
+
+	c.waiters--
+	if c.waiters > 0 {
+		return false
+	}
+
+	if g.m[key] == c {
+		delete(g.m, key)
+	}
+	return true
 }
 
 // Group represents a class of work and forms a namespace in
@@ -105,6 +129,7 @@ func (g *Group[K, V]) Do(key K, fn func() (V, error)) (v V, err error, shared bo
 	}
 	if c, ok := g.m[key]; ok {
 		c.dups++
+		c.addWaiter()
 		g.mu.Unlock()
 		c.wg.Wait()
 
@@ -136,6 +161,7 @@ func (g *Group[K, V]) DoChan(key K, fn func() (V, error)) <-chan Result[V] {
 	}
 	if c, ok := g.m[key]; ok {
 		c.dups++
+		c.addWaiter()
 		c.chans = append(c.chans, ch)
 		g.mu.Unlock()
 		return ch
@@ -172,7 +198,7 @@ func (g *Group[K, V]) DoChanContext(ctx context.Context, key K, fn func(context.
 		// Call already in progress; add to the waiters list and then
 		// release the mutex.
 		c.dups++
-		c.ctxWaiters.Add(1)
+		c.addWaiter()
 		c.chans = append(c.chans, ch)
 		g.mu.Unlock()
 	} else {
@@ -186,12 +212,13 @@ func (g *Group[K, V]) DoChanContext(ctx context.Context, key K, fn func(context.
 			cancel: callCancel,
 		}
 		c.wg.Add(1)
-		c.ctxWaiters.Add(1) // one caller waiting
+		c.addWaiter() // one caller waiting
 		g.m[key] = c
 		g.mu.Unlock()
 
 		// Wrap our function to provide the context.
 		go g.doCall(c, key, func() (V, error) {
+			defer callCancel()
 			return fn(callCtx)
 		})
 	}
@@ -201,14 +228,14 @@ func (g *Group[K, V]) DoChanContext(ctx context.Context, key K, fn func(context.
 	// Do so by creating an final channel that gets the
 	// result and hooking that up to the wait function.
 	final := make(chan Result[V], 1)
-	go g.waitCtx(ctx, c, ch, final)
+	go g.waitCtx(ctx, c, key, ch, final)
 	return final
 }
 
 // waitCtx will wait on the provided call to finish, or the context to be done.
 // If the context is done, and this is the last waiter, then the context
 // provided to the underlying function will be canceled.
-func (g *Group[K, V]) waitCtx(ctx context.Context, c *call[V], result <-chan Result[V], output chan<- Result[V]) {
+func (g *Group[K, V]) waitCtx(ctx context.Context, c *call[V], key K, result <-chan Result[V], output chan<- Result[V]) {
 	var res Result[V]
 	select {
 	case <-ctx.Done():
@@ -221,7 +248,7 @@ func (g *Group[K, V]) waitCtx(ctx context.Context, c *call[V], result <-chan Res
 	//
 	// Also wait on the call to finish, so we know that the call has
 	// finished executing after the last caller has returned.
-	if c.ctxWaiters.Add(-1) == 0 {
+	if g.removeWaiter(c, key) {
 		c.cancel()
 		c.wg.Wait()
 	}
