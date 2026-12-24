@@ -895,9 +895,74 @@ func (x *Nat) montgomeryMul(a *Nat, b *Nat, m *Modulus) *Nat {
 		}
 		copy(x.reset(n).limbs, T[n:])
 		x.maybeSubtractModulus(choice(c), m)
+
+	// The sizes used by the larger FFDHE groups are multiples of the ones above.
+	case 3072 / _W:
+		const n = 3072 / _W // compiler hint
+		T := make([]uint, n*2)
+		c := montgomeryMulChunks(T, aLimbs, bLimbs, mLimbs, m.m0inv, 1536/_W)
+		copy(x.reset(n).limbs, T[n:])
+		x.maybeSubtractModulus(choice(c), m)
+
+	case 4096 / _W, 6144 / _W, 8192 / _W:
+		T := make([]uint, 8192/_W*2)[:n*2]
+		c := montgomeryMulChunks(T, aLimbs, bLimbs, mLimbs, m.m0inv, 2048/_W)
+		copy(x.reset(n).limbs, T[n:])
+		x.maybeSubtractModulus(choice(c), m)
 	}
 
 	return x
+}
+
+// montgomeryMulChunks implements the loop of montgomeryMul for operands that
+// are a multiple of size limbs, which must be a size supported by
+// addMulVVWChunk. The result is left in the top half of T, which must be zero,
+// and its carry is returned.
+//
+// The carry of each chunk is added to the lowest limb of the next one. Instead
+// of propagating the resulting carry bit through the chunk, it is held until
+// the next iteration, which adds its own carry exactly one limb higher.
+func montgomeryMulChunks(T, a, b, m []uint, m0inv uint, size int) (carry uint) {
+	n := len(m)
+	var ca, cm [8192 / 1024]uint
+
+	for i := range n {
+		d := b[i]
+		var c1, c2 uint
+		for j, k := 0, 0; j < n; j, k = j+size, k+1 {
+			c1 = addMulVVWChunk(&T[i+j], &a[j], d, size)
+			if j+size < n {
+				T[i+j+size], ca[k] = bits.Add(T[i+j+size], c1, ca[k])
+			}
+		}
+		Y := T[i] * m0inv
+		for j, k := 0, 0; j < n; j, k = j+size, k+1 {
+			c2 = addMulVVWChunk(&T[i+j], &m[j], Y, size)
+			if j+size < n {
+				T[i+j+size], cm[k] = bits.Add(T[i+j+size], c2, cm[k])
+			}
+		}
+		T[n+i], carry = bits.Add(c1, c2, carry)
+	}
+
+	// Propagate the carry bits that are still held.
+	var c1, c2 uint
+	for i := range n {
+		var h1, h2 uint
+		if i > 0 && i%size == 0 {
+			h1, h2 = ca[i/size-1], cm[i/size-1]
+		}
+		T[n+i], c1 = bits.Add(T[n+i], h1, c1)
+		T[n+i], c2 = bits.Add(T[n+i], h2, c2)
+	}
+	return carry + c1 + c2
+}
+
+func addMulVVWChunk(z, x *uint, y uint, size int) (c uint) {
+	if size == 1536/_W {
+		return addMulVVW1536(z, x, y)
+	}
+	return addMulVVW2048(z, x, y)
 }
 
 // addMulVVW multiplies the multi-word value x by the single-word value y,
