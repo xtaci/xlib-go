@@ -53,7 +53,8 @@ func bitsLen(b []byte) int {
 
 func (group *FFDHE) generateKey(rand io.Reader) (priv []byte, pub *bigmod.Nat, err error) {
 	for {
-		priv = make([]byte, group.size)
+		// Use a short exponent, see RFC 7919, Section 5.2.
+		priv = make([]byte, (group.safe+7)/8)
 		if _, err := io.ReadFull(rand, priv); err != nil {
 			return nil, nil, err
 		}

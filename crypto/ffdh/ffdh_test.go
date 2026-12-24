@@ -80,14 +80,14 @@ func TestGenerateKey(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// GenerateKey reads group.size bytes per attempt and retries until the
+		// GenerateKey reads a short exponent per attempt and retries until the
 		// private key is in range, so every attempt consumes exactly
 		// len(k.Bytes()) bytes.
 		if r.n < len(k.Bytes()) || r.n%len(k.Bytes()) != 0 {
 			t.Errorf("expected GenerateKey to consume a multiple of %v bytes, got %v", len(k.Bytes()), r.n)
 		}
-		if len(k.PublicKey().Bytes()) != len(k.Bytes()) {
-			t.Errorf("private and public key sizes differ: %d vs %d", len(k.Bytes()), len(k.PublicKey().Bytes()))
+		if len(k.PublicKey().Bytes()) <= len(k.Bytes()) {
+			t.Errorf("private key is not shorter than the public key: %d vs %d", len(k.Bytes()), len(k.PublicKey().Bytes()))
 		}
 	})
 }
