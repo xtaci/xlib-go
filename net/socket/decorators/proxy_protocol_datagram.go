@@ -1,6 +1,7 @@
 package decorators
 
 import (
+	"errors"
 	"io"
 	"net"
 
@@ -74,7 +75,11 @@ func (c *ProxyProtocolDatagram) ReadFrom(r io.Reader) (written int64, err error)
 	var n int
 	for {
 		n, err = netio.ReadRetry(r, p)
-		if n <= 0 {
+		switch {
+		case n > 0:
+		case err != nil:
+			goto done
+		default:
 			continue
 		}
 
@@ -90,14 +95,13 @@ func (c *ProxyProtocolDatagram) ReadFrom(r io.Reader) (written int64, err error)
 		}
 
 		if err != nil {
-			break
+			goto done
 		}
 	}
 
-	switch err {
-	case io.EOF:
+done:
+	if errors.Is(err, io.EOF) {
 		return written, nil
-	default:
-		return
 	}
+	return written, err
 }
