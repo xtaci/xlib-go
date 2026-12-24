@@ -6,9 +6,9 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 
 	. "github.com/mmcloughlin/avo/build"
-	. "github.com/mmcloughlin/avo/gotypes"
 	. "github.com/mmcloughlin/avo/operand"
 	. "github.com/mmcloughlin/avo/reg"
 
@@ -21,15 +21,9 @@ func main() {
 	Package("github.com/xtaci/xlib-go/crypto/internal/edwards448/field")
 	ConstraintExpr("!purego")
 	feMul()
+	feSquare()
 	Generate()
 }
-
-type namedComponent struct {
-	Component
-	name string
-}
-
-func (c namedComponent) String() string { return c.name }
 
 type uint128 struct {
 	name   string
@@ -38,186 +32,196 @@ type uint128 struct {
 
 func (c uint128) String() string { return c.name }
 
-type term struct {
-	scale int
-	a, b  namedComponent
-}
+const mask = (1 << 56) - 1
 
-func componentNamed(c Component, name string) namedComponent {
-	return namedComponent{c, name}
-}
+// feMul and feSquare use one level of Karatsuba multiplication, which takes 48
+// limb products instead of 64. With t = 2^224, a = a0 + a1*t, b = b0 + b1*t and
+// t^2 = t + 1 (mod p),
+//
+//	a * b = (L + H) + (M - L)*t
+//
+// where L = a0*b0, H = a1*b1 and M = (a0+a1)*(b0+b1). L, H and M have seven
+// columns each. Folding the columns past the fourth the same way gives
+//
+//	r[k]   = L[k] + H[k] + M[k+4] - L[k+4]
+//	r[k+4] = M[k] - L[k] + M[k+4] + H[k+4]
+//
+// which are the same eight columns that feMulGeneric computes, so its bounds
+// apply here too.
 
 func feMul() {
 	TEXT("feMul", NOSPLIT, "func(out, a, b *Element)")
 	Doc("feMul sets out = a * b. It works like feMulGeneric.")
 	Pragma("noescape")
 
-	a := Dereference(Param("a"))
-	b := Dereference(Param("b"))
-	var av, bv [8]namedComponent
-	for i := range av {
-		n := fmt.Sprintf("l%d", i)
-		av[i] = componentNamed(a.Field(n), fmt.Sprintf("a%d", i))
-		bv[i] = componentNamed(b.Field(n), fmt.Sprintf("b%d", i))
-	}
+	a0, a1, as := loadHalves("a")
+	b0, b1, bs := loadHalves("b")
 
-	// Compute the eight columns of the 8x8 limb product. Terms past column 7
-	// are folded back using 2^448 = 2^224 + 1. For column s >= 8:
-	//
-	//   s = 8..11:  2^s = 2^(s-8) + 2^(s-4)
-	//   s = 12..14: 2^s = 2^(s-12) + 2*2^(s-8)
-	//
-	// This is the same expansion as feMulGeneric.
-	var cols [8][]term
-	for i := 0; i < 8; i++ {
-		for j := 0; j < 8; j++ {
-			s := i + j
-			t := term{1, av[i], bv[j]}
-			switch {
-			case s < 8:
-				cols[s] = append(cols[s], t)
-			case s < 12:
-				cols[s-8] = append(cols[s-8], t)
-				cols[s-4] = append(cols[s-4], t)
-			default:
-				t.scale = 2
-				cols[s-8] = append(cols[s-8], t)
-				t.scale = 1
-				cols[s-12] = append(cols[s-12], t)
-			}
-		}
-	}
-
-	const (
-		columnSize = 16
-		limbSize   = 8
-		mask       = (1 << 56) - 1
+	feColumns(
+		func(op func(r uint128, x, y Op), r uint128, k int) { mulColumn(op, r, a0, b0, k) },
+		func(op func(r uint128, x, y Op), r uint128, k int) { mulColumn(op, r, a1, b1, k) },
+		func(op func(r uint128, x, y Op), r uint128, k int) { mulColumn(op, r, as, bs, k) },
 	)
+}
 
-	// Eight 128-bit accumulators would need sixteen registers. avo's
-	// allocator does not spill, so accumulate one column in two registers
-	// and store it to a stack local instead.
-	raw := AllocLocal(8 * columnSize)
-	for i, terms := range cols {
-		emitColumn(raw.Offset(i*columnSize), fmt.Sprintf("r%d", i), terms)
-	}
+func feSquare() {
+	TEXT("feSquare", NOSPLIT, "func(out, a *Element)")
+	Doc("feSquare sets out = a * a. It works like feSquareGeneric.")
+	Pragma("noescape")
 
-	Comment("First reduction: fold the carries back with 2^448 = 2^224 + 1.")
-	carry := AllocLocal(8 * limbSize)
-	for i := 0; i < 8; i++ {
-		lo, hi := GP64(), GP64()
-		MOVQ(raw.Offset(i*columnSize), lo)
-		MOVQ(raw.Offset(i*columnSize+8), hi)
-		SHLQ(Imm(8), hi)
-		SHRQ(Imm(56), lo)
-		ORQ(lo, hi)
-		MOVQ(hi, carry.Offset(i*limbSize))
+	a0, a1, as := loadHalves("a")
+
+	feColumns(
+		func(op func(r uint128, x, y Op), r uint128, k int) { squareColumn(op, r, a0, k) },
+		func(op func(r uint128, x, y Op), r uint128, k int) { squareColumn(op, r, a1, k) },
+		func(op func(r uint128, x, y Op), r uint128, k int) { squareColumn(op, r, as, k) },
+	)
+}
+
+// loadHalves returns the low limbs, the high limbs and their sums, which are
+// stored on the stack.
+func loadHalves(name string) (lo, hi, sum [4]Mem) {
+	p := Mem{Base: Load(Param(name), GP64())}
+	s := AllocLocal(4 * 8)
+	for i := range 4 {
+		lo[i] = p.Offset(i * 8)
+		hi[i] = p.Offset((i + 4) * 8)
+		sum[i] = s.Offset(i * 8)
+
+		t := GP64()
+		MOVQ(lo[i], t)
+		ADDQ(hi[i], t)
+		MOVQ(t, sum[i])
 	}
+	return
+}
+
+type column func(op func(r uint128, x, y Op), r uint128, k int)
+
+// feColumns computes the eight columns from the ones of L, H and M, and stores
+// the reduced result to out.
+func feColumns(L, H, M column) {
+	low := AllocLocal(8 * 8)
+	carry := AllocLocal(8 * 8)
 
 	maskReg := GP64()
 	MOVQ(Imm(mask), maskReg)
 
-	rr := AllocLocal(8 * limbSize)
-	for i := 0; i < 8; i++ {
-		t := GP64()
-		MOVQ(raw.Offset(i*columnSize), t)
-		ANDQ(maskReg, t)
-		switch i {
-		case 0:
-			ADDQ(carry.Offset(7*limbSize), t)
-		case 4:
-			ADDQ(carry.Offset(3*limbSize), t)
-			ADDQ(carry.Offset(7*limbSize), t)
-		default:
-			ADDQ(carry.Offset((i-1)*limbSize), t)
+	for k := range 4 {
+		lo := uint128{"r" + strconv.Itoa(k), GP64(), GP64()}
+		hi := uint128{"r" + strconv.Itoa(k+4), GP64(), GP64()}
+		l := uint128{"l" + strconv.Itoa(k), GP64(), GP64()}
+
+		zero128(l)
+		L(addMul64, l, k)
+
+		zero128(lo)
+		if k < 3 {
+			M(addMul64, lo, k+4)
 		}
-		MOVQ(t, rr.Offset(i*limbSize))
+		mov128(lo, hi)
+		if k < 3 {
+			L(subMul64, lo, k+4)
+			H(addMul64, hi, k+4)
+		}
+		add128(l, lo)
+		sub128(l, hi)
+		H(addMul64, lo, k)
+		M(addMul64, hi, k)
+
+		for i, r := range []uint128{lo, hi} {
+			Comment(fmt.Sprintf("Split %s", r))
+			SHLQ(Imm(8), r.lo, r.hi)
+			ANDQ(maskReg, r.lo)
+			MOVQ(r.lo, low.Offset((k+4*i)*8))
+			MOVQ(r.hi, carry.Offset((k+4*i)*8))
+		}
 	}
 
-	Comment("Second reduction: propagate the remaining carries.")
-	finalCarry := AllocLocal(8 * limbSize)
-	for i := 0; i < 8; i++ {
-		t := GP64()
-		MOVQ(rr.Offset(i*limbSize), t)
-		SHRQ(Imm(56), t)
-		MOVQ(t, finalCarry.Offset(i*limbSize))
+	Comment("First reduction chain")
+	var r [8]GPVirtual
+	for i := range r {
+		r[i] = GP64()
+		MOVQ(low.Offset(i*8), r[i])
+		ADDQ(carry.Offset((i+7)%8*8), r[i])
 	}
+	ADDQ(carry.Offset(7*8), r[4])
 
-	out := Dereference(Param("out"))
-	for i := 0; i < 8; i++ {
-		t := GP64()
-		MOVQ(rr.Offset(i*limbSize), t)
-		ANDQ(maskReg, t)
-		switch i {
-		case 0:
-			ADDQ(finalCarry.Offset(7*limbSize), t)
-		case 4:
-			ADDQ(finalCarry.Offset(3*limbSize), t)
-			ADDQ(finalCarry.Offset(7*limbSize), t)
-		default:
-			ADDQ(finalCarry.Offset((i-1)*limbSize), t)
-		}
-		Store(t, out.Field(fmt.Sprintf("l%d", i)))
+	Comment("Second reduction chain")
+	c7 := GP64()
+	MOVQ(r[7], c7)
+	SHRQ(Imm(56), c7)
+	for i := 7; i > 0; i-- {
+		c := GP64()
+		MOVQ(r[i-1], c)
+		SHRQ(Imm(56), c)
+		ANDQ(maskReg, r[i])
+		ADDQ(c, r[i])
+	}
+	ANDQ(maskReg, r[0])
+	ADDQ(c7, r[0])
+	ADDQ(c7, r[4])
+
+	Comment("Store output")
+	out := Mem{Base: Load(Param("out"), GP64())}
+	for i := range r {
+		MOVQ(r[i], out.Offset(i*8))
 	}
 
 	RET()
 }
 
-// emitColumn computes one column into a 128-bit stack slot.
-func emitColumn(dst Mem, name string, terms []term) {
-	r := uint128{name, GP64(), GP64()}
-	for i, t := range terms {
-		if i == 0 {
-			mul64(r, t.scale, t.a, t.b)
-		} else {
-			addMul64(r, uint64(t.scale), t.a, t.b)
+// mulColumn accumulates column k of x * y.
+func mulColumn(op func(r uint128, x, y Op), r uint128, x, y [4]Mem, k int) {
+	for i := max(0, k-3); i <= min(k, 3); i++ {
+		MOVQ(x[i], RAX)
+		op(r, RAX, y[k-i])
+	}
+}
+
+// squareColumn accumulates column k of x * x.
+func squareColumn(op func(r uint128, x, y Op), r uint128, x [4]Mem, k int) {
+	for i := max(0, k-3); i <= k-i; i++ {
+		MOVQ(x[i], RAX)
+		if i != k-i {
+			ADDQ(RAX, RAX)
 		}
+		op(r, RAX, x[k-i])
 	}
-	MOVQ(r.lo, dst)
-	MOVQ(r.hi, dst.Offset(8))
 }
 
-// mul64 sets r to i * aX * bX.
-func mul64(r uint128, i int, aX, bX namedComponent) {
-	switch i {
-	case 1:
-		Comment(fmt.Sprintf("%s = %s×%s", r, aX, bX))
-		Load(aX, RAX)
-	case 2:
-		Comment(fmt.Sprintf("%s = 2×%s×%s", r, aX, bX))
-		Load(aX, RAX)
-		SHLQ(Imm(1), RAX)
-	default:
-		panic("unsupported i value")
-	}
-	MULQ(mustAddr(bX)) // RDX, RAX = RAX * bX
-	MOVQ(RAX, r.lo)
-	MOVQ(RDX, r.hi)
+func zero128(r uint128) {
+	XORQ(r.lo, r.lo)
+	XORQ(r.hi, r.hi)
 }
 
-// addMul64 sets r to r + i * aX * bX.
-func addMul64(r uint128, i uint64, aX, bX namedComponent) {
-	switch i {
-	case 1:
-		Comment(fmt.Sprintf("%s += %s×%s", r, aX, bX))
-		Load(aX, RAX)
-	case 2:
-		Comment(fmt.Sprintf("%s += 2×%s×%s", r, aX, bX))
-		Load(aX, RAX)
-		SHLQ(U8(1), RAX)
-	default:
-		Comment(fmt.Sprintf("%s += %d×%s×%s", r, i, aX, bX))
-		IMUL3Q(Imm(i), Load(aX, GP64()), RAX)
-	}
-	MULQ(mustAddr(bX)) // RDX, RAX = RAX * bX
+func mov128(x, r uint128) {
+	MOVQ(x.lo, r.lo)
+	MOVQ(x.hi, r.hi)
+}
+
+func add128(x, r uint128) {
+	ADDQ(x.lo, r.lo)
+	ADCQ(x.hi, r.hi)
+}
+
+func sub128(x, r uint128) {
+	SUBQ(x.lo, r.lo)
+	SBBQ(x.hi, r.hi)
+}
+
+// addMul64 sets r to r + x * y. x must be RAX.
+func addMul64(r uint128, x, y Op) {
+	Comment(fmt.Sprintf("%s += x*y", r))
+	MULQ(y) // RDX, RAX = RAX * y
 	ADDQ(RAX, r.lo)
 	ADCQ(RDX, r.hi)
 }
 
-func mustAddr(c Component) Op {
-	b, err := c.Resolve()
-	if err != nil {
-		panic(err)
-	}
-	return b.Addr
+// subMul64 sets r to r - x * y. x must be RAX.
+func subMul64(r uint128, x, y Op) {
+	Comment(fmt.Sprintf("%s -= x*y", r))
+	MULQ(y) // RDX, RAX = RAX * y
+	SUBQ(RAX, r.lo)
+	SBBQ(RDX, r.hi)
 }

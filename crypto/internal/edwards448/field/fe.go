@@ -411,7 +411,10 @@ func (v *Element) Square(x *Element) *Element {
 
 // SquareN sets v = x^(2^n), and returns v. n must be positive.
 func (v *Element) SquareN(x *Element, n int) *Element {
-	feSquareN(v, x, n)
+	feSquare(v, x)
+	for range n - 1 {
+		feSquare(v, v)
+	}
 	return v
 }
 

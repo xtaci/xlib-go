@@ -5,725 +5,842 @@
 #include "textflag.h"
 
 // func feMul(out *Element, a *Element, b *Element)
-TEXT ·feMul(SB), NOSPLIT, $320-24
+TEXT ·feMul(SB), NOSPLIT, $192-24
 	MOVQ a+8(FP), CX
+	MOVQ (CX), AX
+	ADDQ 32(CX), AX
+	MOVQ AX, (SP)
+	MOVQ 8(CX), AX
+	ADDQ 40(CX), AX
+	MOVQ AX, 8(SP)
+	MOVQ 16(CX), AX
+	ADDQ 48(CX), AX
+	MOVQ AX, 16(SP)
+	MOVQ 24(CX), AX
+	ADDQ 56(CX), AX
+	MOVQ AX, 24(SP)
 	MOVQ b+16(FP), BX
-
-	// r0 = a0×b0
+	MOVQ (BX), AX
+	ADDQ 32(BX), AX
+	MOVQ AX, 32(SP)
+	MOVQ 8(BX), AX
+	ADDQ 40(BX), AX
+	MOVQ AX, 40(SP)
+	MOVQ 16(BX), AX
+	ADDQ 48(BX), AX
+	MOVQ AX, 48(SP)
+	MOVQ 24(BX), AX
+	ADDQ 56(BX), AX
+	MOVQ AX, 56(SP)
+	MOVQ $0x00ffffffffffffff, SI
+	XORQ R12, R12
+	XORQ R11, R11
 	MOVQ (CX), AX
+
+	// l0 += x*y
 	MULQ (BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
+	ADDQ AX, R12
+	ADCQ DX, R11
+	XORQ R8, R8
+	XORQ DI, DI
+	MOVQ 8(SP), AX
 
-	// r0 += a1×b7
+	// r0 += x*y
+	MULQ 56(SP)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 16(SP), AX
+
+	// r0 += x*y
+	MULQ 48(SP)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 24(SP), AX
+
+	// r0 += x*y
+	MULQ 40(SP)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ R8, R10
+	MOVQ DI, R9
 	MOVQ 8(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
 
-	// r0 += a2×b6
-	MOVQ 16(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r0 += a3×b5
-	MOVQ 24(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r0 += a4×b4
-	MOVQ 32(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r0 += a5×b3
-	MOVQ 40(CX), AX
+	// r0 -= x*y
 	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	SUBQ AX, R8
+	SBBQ DX, DI
+	MOVQ 16(CX), AX
 
-	// r0 += a5×b7
-	MOVQ 40(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r0 += a6×b2
-	MOVQ 48(CX), AX
+	// r0 -= x*y
 	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	SUBQ AX, R8
+	SBBQ DX, DI
+	MOVQ 24(CX), AX
 
-	// r0 += a6×b6
-	MOVQ 48(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r0 += a7×b1
-	MOVQ 56(CX), AX
+	// r0 -= x*y
 	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	SUBQ AX, R8
+	SBBQ DX, DI
+	MOVQ 40(CX), AX
 
-	// r0 += a7×b5
+	// r4 += x*y
+	MULQ 56(BX)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 48(CX), AX
+
+	// r4 += x*y
+	MULQ 48(BX)
+	ADDQ AX, R10
+	ADCQ DX, R9
 	MOVQ 56(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-	MOVQ DI, (SP)
-	MOVQ SI, 8(SP)
 
-	// r1 = a0×b1
+	// r4 += x*y
+	MULQ 40(BX)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	ADDQ R12, R8
+	ADCQ R11, DI
+	SUBQ R12, R10
+	SBBQ R11, R9
+	MOVQ 32(CX), AX
+
+	// r0 += x*y
+	MULQ 32(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ (SP), AX
+
+	// r4 += x*y
+	MULQ 32(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+
+	// Split r0
+	SHLQ $0x08, R8, DI
+	ANDQ SI, R8
+	MOVQ R8, 64(SP)
+	MOVQ DI, 128(SP)
+
+	// Split r4
+	SHLQ $0x08, R10, R9
+	ANDQ SI, R10
+	MOVQ R10, 96(SP)
+	MOVQ R9, 160(SP)
+	XORQ R12, R12
+	XORQ R11, R11
 	MOVQ (CX), AX
+
+	// l1 += x*y
 	MULQ 8(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
-
-	// r1 += a1×b0
+	ADDQ AX, R12
+	ADCQ DX, R11
 	MOVQ 8(CX), AX
+
+	// l1 += x*y
 	MULQ (BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	ADDQ AX, R12
+	ADCQ DX, R11
+	XORQ R8, R8
+	XORQ DI, DI
+	MOVQ 16(SP), AX
 
-	// r1 += a2×b7
+	// r1 += x*y
+	MULQ 56(SP)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 24(SP), AX
+
+	// r1 += x*y
+	MULQ 48(SP)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ R8, R10
+	MOVQ DI, R9
 	MOVQ 16(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
 
-	// r1 += a3×b6
-	MOVQ 24(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r1 += a4×b5
-	MOVQ 32(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r1 += a5×b4
-	MOVQ 40(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r1 += a6×b3
-	MOVQ 48(CX), AX
+	// r1 -= x*y
 	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	SUBQ AX, R8
+	SBBQ DX, DI
+	MOVQ 24(CX), AX
 
-	// r1 += a6×b7
-	MOVQ 48(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r1 += a7×b2
-	MOVQ 56(CX), AX
+	// r1 -= x*y
 	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	SUBQ AX, R8
+	SBBQ DX, DI
+	MOVQ 48(CX), AX
 
-	// r1 += a7×b6
+	// r5 += x*y
+	MULQ 56(BX)
+	ADDQ AX, R10
+	ADCQ DX, R9
 	MOVQ 56(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-	MOVQ DI, 16(SP)
-	MOVQ SI, 24(SP)
 
-	// r2 = a0×b2
+	// r5 += x*y
+	MULQ 48(BX)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	ADDQ R12, R8
+	ADCQ R11, DI
+	SUBQ R12, R10
+	SBBQ R11, R9
+	MOVQ 32(CX), AX
+
+	// r1 += x*y
+	MULQ 40(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 40(CX), AX
+
+	// r1 += x*y
+	MULQ 32(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ (SP), AX
+
+	// r5 += x*y
+	MULQ 40(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 8(SP), AX
+
+	// r5 += x*y
+	MULQ 32(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+
+	// Split r1
+	SHLQ $0x08, R8, DI
+	ANDQ SI, R8
+	MOVQ R8, 72(SP)
+	MOVQ DI, 136(SP)
+
+	// Split r5
+	SHLQ $0x08, R10, R9
+	ANDQ SI, R10
+	MOVQ R10, 104(SP)
+	MOVQ R9, 168(SP)
+	XORQ R12, R12
+	XORQ R11, R11
 	MOVQ (CX), AX
+
+	// l2 += x*y
 	MULQ 16(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
-
-	// r2 += a1×b1
+	ADDQ AX, R12
+	ADCQ DX, R11
 	MOVQ 8(CX), AX
+
+	// l2 += x*y
 	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r2 += a2×b0
+	ADDQ AX, R12
+	ADCQ DX, R11
 	MOVQ 16(CX), AX
+
+	// l2 += x*y
 	MULQ (BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	ADDQ AX, R12
+	ADCQ DX, R11
+	XORQ R8, R8
+	XORQ DI, DI
+	MOVQ 24(SP), AX
 
-	// r2 += a3×b7
+	// r2 += x*y
+	MULQ 56(SP)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ R8, R10
+	MOVQ DI, R9
 	MOVQ 24(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
 
-	// r2 += a4×b6
-	MOVQ 32(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r2 += a5×b5
-	MOVQ 40(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r2 += a6×b4
-	MOVQ 48(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r2 += a7×b3
-	MOVQ 56(CX), AX
+	// r2 -= x*y
 	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r2 += a7×b7
+	SUBQ AX, R8
+	SBBQ DX, DI
 	MOVQ 56(CX), AX
+
+	// r6 += x*y
 	MULQ 56(BX)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	ADDQ R12, R8
+	ADCQ R11, DI
+	SUBQ R12, R10
+	SBBQ R11, R9
+	MOVQ 32(CX), AX
+
+	// r2 += x*y
+	MULQ 48(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 40(CX), AX
+
+	// r2 += x*y
+	MULQ 40(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 48(CX), AX
+
+	// r2 += x*y
+	MULQ 32(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ (SP), AX
+
+	// r6 += x*y
+	MULQ 48(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 8(SP), AX
+
+	// r6 += x*y
+	MULQ 40(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 16(SP), AX
+
+	// r6 += x*y
+	MULQ 32(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+
+	// Split r2
+	SHLQ $0x08, R8, DI
+	ANDQ SI, R8
+	MOVQ R8, 80(SP)
+	MOVQ DI, 144(SP)
+
+	// Split r6
+	SHLQ $0x08, R10, R9
+	ANDQ SI, R10
+	MOVQ R10, 112(SP)
+	MOVQ R9, 176(SP)
+	XORQ R12, R12
+	XORQ R11, R11
+	MOVQ (CX), AX
+
+	// l3 += x*y
+	MULQ 24(BX)
+	ADDQ AX, R12
+	ADCQ DX, R11
+	MOVQ 8(CX), AX
+
+	// l3 += x*y
+	MULQ 16(BX)
+	ADDQ AX, R12
+	ADCQ DX, R11
+	MOVQ 16(CX), AX
+
+	// l3 += x*y
+	MULQ 8(BX)
+	ADDQ AX, R12
+	ADCQ DX, R11
+	MOVQ 24(CX), AX
+
+	// l3 += x*y
+	MULQ (BX)
+	ADDQ AX, R12
+	ADCQ DX, R11
+	XORQ R8, R8
+	XORQ DI, DI
+	MOVQ R8, R10
+	MOVQ DI, R9
+	ADDQ R12, R8
+	ADCQ R11, DI
+	SUBQ R12, R10
+	SBBQ R11, R9
+	MOVQ 32(CX), AX
+
+	// r3 += x*y
+	MULQ 56(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 40(CX), AX
+
+	// r3 += x*y
+	MULQ 48(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 48(CX), AX
+
+	// r3 += x*y
+	MULQ 40(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ 56(CX), AX
+
+	// r3 += x*y
+	MULQ 32(BX)
+	ADDQ AX, R8
+	ADCQ DX, DI
+	MOVQ (SP), AX
+
+	// r7 += x*y
+	MULQ 56(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 8(SP), AX
+
+	// r7 += x*y
+	MULQ 48(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 16(SP), AX
+
+	// r7 += x*y
+	MULQ 40(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+	MOVQ 24(SP), AX
+
+	// r7 += x*y
+	MULQ 32(SP)
+	ADDQ AX, R10
+	ADCQ DX, R9
+
+	// Split r3
+	SHLQ $0x08, R8, DI
+	ANDQ SI, R8
+	MOVQ R8, 88(SP)
+	MOVQ DI, 152(SP)
+
+	// Split r7
+	SHLQ $0x08, R10, R9
+	ANDQ SI, R10
+	MOVQ R10, 120(SP)
+	MOVQ R9, 184(SP)
+
+	// First reduction chain
+	MOVQ 64(SP), AX
+	ADDQ 184(SP), AX
+	MOVQ 72(SP), CX
+	ADDQ 128(SP), CX
+	MOVQ 80(SP), DX
+	ADDQ 136(SP), DX
+	MOVQ 88(SP), BX
+	ADDQ 144(SP), BX
+	MOVQ 96(SP), DI
+	ADDQ 152(SP), DI
+	MOVQ 104(SP), R8
+	ADDQ 160(SP), R8
+	MOVQ 112(SP), R9
+	ADDQ 168(SP), R9
+	MOVQ 120(SP), R10
+	ADDQ 176(SP), R10
+	ADDQ 184(SP), DI
+
+	// Second reduction chain
+	MOVQ R10, R11
+	SHRQ $0x38, R11
+	MOVQ R9, R12
+	SHRQ $0x38, R12
+	ANDQ SI, R10
+	ADDQ R12, R10
+	MOVQ R8, R12
+	SHRQ $0x38, R12
+	ANDQ SI, R9
+	ADDQ R12, R9
+	MOVQ DI, R12
+	SHRQ $0x38, R12
+	ANDQ SI, R8
+	ADDQ R12, R8
+	MOVQ BX, R12
+	SHRQ $0x38, R12
+	ANDQ SI, DI
+	ADDQ R12, DI
+	MOVQ DX, R12
+	SHRQ $0x38, R12
+	ANDQ SI, BX
+	ADDQ R12, BX
+	MOVQ CX, R12
+	SHRQ $0x38, R12
+	ANDQ SI, DX
+	ADDQ R12, DX
+	MOVQ AX, R12
+	SHRQ $0x38, R12
+	ANDQ SI, CX
+	ADDQ R12, CX
+	ANDQ SI, AX
+	ADDQ R11, AX
+	ADDQ R11, DI
+
+	// Store output
+	MOVQ out+0(FP), SI
+	MOVQ AX, (SI)
+	MOVQ CX, 8(SI)
+	MOVQ DX, 16(SI)
+	MOVQ BX, 24(SI)
+	MOVQ DI, 32(SI)
+	MOVQ R8, 40(SI)
+	MOVQ R9, 48(SI)
+	MOVQ R10, 56(SI)
+	RET
+
+// func feSquare(out *Element, a *Element)
+TEXT ·feSquare(SB), NOSPLIT, $160-16
+	MOVQ a+8(FP), CX
+	MOVQ (CX), AX
+	ADDQ 32(CX), AX
+	MOVQ AX, (SP)
+	MOVQ 8(CX), AX
+	ADDQ 40(CX), AX
+	MOVQ AX, 8(SP)
+	MOVQ 16(CX), AX
+	ADDQ 48(CX), AX
+	MOVQ AX, 16(SP)
+	MOVQ 24(CX), AX
+	ADDQ 56(CX), AX
+	MOVQ AX, 24(SP)
+	MOVQ $0x00ffffffffffffff, BX
+	XORQ R11, R11
+	XORQ R10, R10
+	MOVQ (CX), AX
+
+	// l0 += x*y
+	MULQ (CX)
+	ADDQ AX, R11
+	ADCQ DX, R10
+	XORQ DI, DI
+	XORQ SI, SI
+	MOVQ 8(SP), AX
+	ADDQ AX, AX
+
+	// r0 += x*y
+	MULQ 24(SP)
 	ADDQ AX, DI
 	ADCQ DX, SI
+	MOVQ 16(SP), AX
+
+	// r0 += x*y
+	MULQ 16(SP)
+	ADDQ AX, DI
+	ADCQ DX, SI
+	MOVQ DI, R9
+	MOVQ SI, R8
+	MOVQ 8(CX), AX
+	ADDQ AX, AX
+
+	// r0 -= x*y
+	MULQ 24(CX)
+	SUBQ AX, DI
+	SBBQ DX, SI
+	MOVQ 16(CX), AX
+
+	// r0 -= x*y
+	MULQ 16(CX)
+	SUBQ AX, DI
+	SBBQ DX, SI
+	MOVQ 40(CX), AX
+	ADDQ AX, AX
+
+	// r4 += x*y
+	MULQ 56(CX)
+	ADDQ AX, R9
+	ADCQ DX, R8
+	MOVQ 48(CX), AX
+
+	// r4 += x*y
+	MULQ 48(CX)
+	ADDQ AX, R9
+	ADCQ DX, R8
+	ADDQ R11, DI
+	ADCQ R10, SI
+	SUBQ R11, R9
+	SBBQ R10, R8
+	MOVQ 32(CX), AX
+
+	// r0 += x*y
+	MULQ 32(CX)
+	ADDQ AX, DI
+	ADCQ DX, SI
+	MOVQ (SP), AX
+
+	// r4 += x*y
+	MULQ (SP)
+	ADDQ AX, R9
+	ADCQ DX, R8
+
+	// Split r0
+	SHLQ $0x08, DI, SI
+	ANDQ BX, DI
 	MOVQ DI, 32(SP)
-	MOVQ SI, 40(SP)
+	MOVQ SI, 96(SP)
 
-	// r3 = a0×b3
+	// Split r4
+	SHLQ $0x08, R9, R8
+	ANDQ BX, R9
+	MOVQ R9, 64(SP)
+	MOVQ R8, 128(SP)
+	XORQ R11, R11
+	XORQ R10, R10
 	MOVQ (CX), AX
-	MULQ 24(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
+	ADDQ AX, AX
 
-	// r3 += a1×b2
-	MOVQ 8(CX), AX
-	MULQ 16(BX)
+	// l1 += x*y
+	MULQ 8(CX)
+	ADDQ AX, R11
+	ADCQ DX, R10
+	XORQ DI, DI
+	XORQ SI, SI
+	MOVQ 16(SP), AX
+	ADDQ AX, AX
+
+	// r1 += x*y
+	MULQ 24(SP)
 	ADDQ AX, DI
 	ADCQ DX, SI
-
-	// r3 += a2×b1
+	MOVQ DI, R9
+	MOVQ SI, R8
 	MOVQ 16(CX), AX
-	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	ADDQ AX, AX
 
-	// r3 += a3×b0
-	MOVQ 24(CX), AX
-	MULQ (BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r3 += a4×b7
-	MOVQ 32(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r3 += a5×b6
-	MOVQ 40(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r3 += a6×b5
+	// r1 -= x*y
+	MULQ 24(CX)
+	SUBQ AX, DI
+	SBBQ DX, SI
 	MOVQ 48(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	ADDQ AX, AX
 
-	// r3 += a7×b4
-	MOVQ 56(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-	MOVQ DI, 48(SP)
-	MOVQ SI, 56(SP)
-
-	// r4 = a0×b4
-	MOVQ (CX), AX
-	MULQ 32(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
-
-	// r4 += a1×b3
-	MOVQ 8(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a1×b7
-	MOVQ 8(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a2×b2
-	MOVQ 16(CX), AX
-	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a2×b6
-	MOVQ 16(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a3×b1
-	MOVQ 24(CX), AX
-	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a3×b5
-	MOVQ 24(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a4×b0
+	// r5 += x*y
+	MULQ 56(CX)
+	ADDQ AX, R9
+	ADCQ DX, R8
+	ADDQ R11, DI
+	ADCQ R10, SI
+	SUBQ R11, R9
+	SBBQ R10, R8
 	MOVQ 32(CX), AX
-	MULQ (BX)
+	ADDQ AX, AX
+
+	// r1 += x*y
+	MULQ 40(CX)
 	ADDQ AX, DI
 	ADCQ DX, SI
+	MOVQ (SP), AX
+	ADDQ AX, AX
 
-	// r4 += a4×b4
-	MOVQ 32(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
+	// r5 += x*y
+	MULQ 8(SP)
+	ADDQ AX, R9
+	ADCQ DX, R8
 
-	// r4 += a5×b3
-	MOVQ 40(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += 2×a5×b7
-	MOVQ 40(CX), AX
-	SHLQ $0x01, AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a6×b2
-	MOVQ 48(CX), AX
-	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += 2×a6×b6
-	MOVQ 48(CX), AX
-	SHLQ $0x01, AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += a7×b1
-	MOVQ 56(CX), AX
-	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r4 += 2×a7×b5
-	MOVQ 56(CX), AX
-	SHLQ $0x01, AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-	MOVQ DI, 64(SP)
-	MOVQ SI, 72(SP)
-
-	// r5 = a0×b5
-	MOVQ (CX), AX
-	MULQ 40(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
-
-	// r5 += a1×b4
-	MOVQ 8(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a2×b3
-	MOVQ 16(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a2×b7
-	MOVQ 16(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a3×b2
-	MOVQ 24(CX), AX
-	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a3×b6
-	MOVQ 24(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a4×b1
-	MOVQ 32(CX), AX
-	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a4×b5
-	MOVQ 32(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a5×b0
-	MOVQ 40(CX), AX
-	MULQ (BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a5×b4
-	MOVQ 40(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a6×b3
-	MOVQ 48(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += 2×a6×b7
-	MOVQ 48(CX), AX
-	SHLQ $0x01, AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += a7×b2
-	MOVQ 56(CX), AX
-	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r5 += 2×a7×b6
-	MOVQ 56(CX), AX
-	SHLQ $0x01, AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-	MOVQ DI, 80(SP)
-	MOVQ SI, 88(SP)
-
-	// r6 = a0×b6
-	MOVQ (CX), AX
-	MULQ 48(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
-
-	// r6 += a1×b5
-	MOVQ 8(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a2×b4
-	MOVQ 16(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a3×b3
-	MOVQ 24(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a3×b7
-	MOVQ 24(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a4×b2
-	MOVQ 32(CX), AX
-	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a4×b6
-	MOVQ 32(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a5×b1
-	MOVQ 40(CX), AX
-	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a5×b5
-	MOVQ 40(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a6×b0
-	MOVQ 48(CX), AX
-	MULQ (BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a6×b4
-	MOVQ 48(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += a7×b3
-	MOVQ 56(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r6 += 2×a7×b7
-	MOVQ 56(CX), AX
-	SHLQ $0x01, AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-	MOVQ DI, 96(SP)
+	// Split r1
+	SHLQ $0x08, DI, SI
+	ANDQ BX, DI
+	MOVQ DI, 40(SP)
 	MOVQ SI, 104(SP)
 
-	// r7 = a0×b7
+	// Split r5
+	SHLQ $0x08, R9, R8
+	ANDQ BX, R9
+	MOVQ R9, 72(SP)
+	MOVQ R8, 136(SP)
+	XORQ R11, R11
+	XORQ R10, R10
 	MOVQ (CX), AX
-	MULQ 56(BX)
-	MOVQ AX, DI
-	MOVQ DX, SI
+	ADDQ AX, AX
 
-	// r7 += a1×b6
+	// l2 += x*y
+	MULQ 16(CX)
+	ADDQ AX, R11
+	ADCQ DX, R10
 	MOVQ 8(CX), AX
-	MULQ 48(BX)
+
+	// l2 += x*y
+	MULQ 8(CX)
+	ADDQ AX, R11
+	ADCQ DX, R10
+	XORQ DI, DI
+	XORQ SI, SI
+	MOVQ 24(SP), AX
+
+	// r2 += x*y
+	MULQ 24(SP)
 	ADDQ AX, DI
 	ADCQ DX, SI
-
-	// r7 += a2×b5
-	MOVQ 16(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a3×b4
+	MOVQ DI, R9
+	MOVQ SI, R8
 	MOVQ 24(CX), AX
-	MULQ 32(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
 
-	// r7 += a4×b3
-	MOVQ 32(CX), AX
-	MULQ 24(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a4×b7
-	MOVQ 32(CX), AX
-	MULQ 56(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a5×b2
-	MOVQ 40(CX), AX
-	MULQ 16(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a5×b6
-	MOVQ 40(CX), AX
-	MULQ 48(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a6×b1
-	MOVQ 48(CX), AX
-	MULQ 8(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a6×b5
-	MOVQ 48(CX), AX
-	MULQ 40(BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
-
-	// r7 += a7×b0
+	// r2 -= x*y
+	MULQ 24(CX)
+	SUBQ AX, DI
+	SBBQ DX, SI
 	MOVQ 56(CX), AX
-	MULQ (BX)
-	ADDQ AX, DI
-	ADCQ DX, SI
 
-	// r7 += a7×b4
-	MOVQ 56(CX), AX
-	MULQ 32(BX)
+	// r6 += x*y
+	MULQ 56(CX)
+	ADDQ AX, R9
+	ADCQ DX, R8
+	ADDQ R11, DI
+	ADCQ R10, SI
+	SUBQ R11, R9
+	SBBQ R10, R8
+	MOVQ 32(CX), AX
+	ADDQ AX, AX
+
+	// r2 += x*y
+	MULQ 48(CX)
 	ADDQ AX, DI
 	ADCQ DX, SI
-	MOVQ DI, 112(SP)
+	MOVQ 40(CX), AX
+
+	// r2 += x*y
+	MULQ 40(CX)
+	ADDQ AX, DI
+	ADCQ DX, SI
+	MOVQ (SP), AX
+	ADDQ AX, AX
+
+	// r6 += x*y
+	MULQ 16(SP)
+	ADDQ AX, R9
+	ADCQ DX, R8
+	MOVQ 8(SP), AX
+
+	// r6 += x*y
+	MULQ 8(SP)
+	ADDQ AX, R9
+	ADCQ DX, R8
+
+	// Split r2
+	SHLQ $0x08, DI, SI
+	ANDQ BX, DI
+	MOVQ DI, 48(SP)
+	MOVQ SI, 112(SP)
+
+	// Split r6
+	SHLQ $0x08, R9, R8
+	ANDQ BX, R9
+	MOVQ R9, 80(SP)
+	MOVQ R8, 144(SP)
+	XORQ R11, R11
+	XORQ R10, R10
+	MOVQ (CX), AX
+	ADDQ AX, AX
+
+	// l3 += x*y
+	MULQ 24(CX)
+	ADDQ AX, R11
+	ADCQ DX, R10
+	MOVQ 8(CX), AX
+	ADDQ AX, AX
+
+	// l3 += x*y
+	MULQ 16(CX)
+	ADDQ AX, R11
+	ADCQ DX, R10
+	XORQ DI, DI
+	XORQ SI, SI
+	MOVQ DI, R9
+	MOVQ SI, R8
+	ADDQ R11, DI
+	ADCQ R10, SI
+	SUBQ R11, R9
+	SBBQ R10, R8
+	MOVQ 32(CX), AX
+	ADDQ AX, AX
+
+	// r3 += x*y
+	MULQ 56(CX)
+	ADDQ AX, DI
+	ADCQ DX, SI
+	MOVQ 40(CX), AX
+	ADDQ AX, AX
+
+	// r3 += x*y
+	MULQ 48(CX)
+	ADDQ AX, DI
+	ADCQ DX, SI
+	MOVQ (SP), AX
+	ADDQ AX, AX
+
+	// r7 += x*y
+	MULQ 24(SP)
+	ADDQ AX, R9
+	ADCQ DX, R8
+	MOVQ 8(SP), AX
+	ADDQ AX, AX
+
+	// r7 += x*y
+	MULQ 16(SP)
+	ADDQ AX, R9
+	ADCQ DX, R8
+
+	// Split r3
+	SHLQ $0x08, DI, SI
+	ANDQ BX, DI
+	MOVQ DI, 56(SP)
 	MOVQ SI, 120(SP)
 
-	// First reduction: fold the carries back with 2^448 = 2^224 + 1.
-	MOVQ (SP), AX
-	MOVQ 8(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 128(SP)
-	MOVQ 16(SP), AX
-	MOVQ 24(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 136(SP)
-	MOVQ 32(SP), AX
-	MOVQ 40(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 144(SP)
-	MOVQ 48(SP), AX
-	MOVQ 56(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 152(SP)
-	MOVQ 64(SP), AX
-	MOVQ 72(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 160(SP)
-	MOVQ 80(SP), AX
-	MOVQ 88(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 168(SP)
-	MOVQ 96(SP), AX
-	MOVQ 104(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 176(SP)
-	MOVQ 112(SP), AX
-	MOVQ 120(SP), CX
-	SHLQ $0x08, CX
-	SHRQ $0x38, AX
-	ORQ  AX, CX
-	MOVQ CX, 184(SP)
-	MOVQ $0x00ffffffffffffff, AX
-	MOVQ (SP), CX
-	ANDQ AX, CX
-	ADDQ 184(SP), CX
-	MOVQ CX, 192(SP)
-	MOVQ 16(SP), CX
-	ANDQ AX, CX
-	ADDQ 128(SP), CX
-	MOVQ CX, 200(SP)
-	MOVQ 32(SP), CX
-	ANDQ AX, CX
-	ADDQ 136(SP), CX
-	MOVQ CX, 208(SP)
-	MOVQ 48(SP), CX
-	ANDQ AX, CX
-	ADDQ 144(SP), CX
-	MOVQ CX, 216(SP)
-	MOVQ 64(SP), CX
-	ANDQ AX, CX
-	ADDQ 152(SP), CX
-	ADDQ 184(SP), CX
-	MOVQ CX, 224(SP)
-	MOVQ 80(SP), CX
-	ANDQ AX, CX
-	ADDQ 160(SP), CX
-	MOVQ CX, 232(SP)
-	MOVQ 96(SP), CX
-	ANDQ AX, CX
-	ADDQ 168(SP), CX
-	MOVQ CX, 240(SP)
-	MOVQ 112(SP), CX
-	ANDQ AX, CX
-	ADDQ 176(SP), CX
-	MOVQ CX, 248(SP)
+	// Split r7
+	SHLQ $0x08, R9, R8
+	ANDQ BX, R9
+	MOVQ R9, 88(SP)
+	MOVQ R8, 152(SP)
 
-	// Second reduction: propagate the remaining carries.
-	MOVQ 192(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 256(SP)
-	MOVQ 200(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 264(SP)
-	MOVQ 208(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 272(SP)
-	MOVQ 216(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 280(SP)
-	MOVQ 224(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 288(SP)
-	MOVQ 232(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 296(SP)
-	MOVQ 240(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 304(SP)
-	MOVQ 248(SP), CX
-	SHRQ $0x38, CX
-	MOVQ CX, 312(SP)
-	MOVQ out+0(FP), CX
-	MOVQ 192(SP), DX
-	ANDQ AX, DX
-	ADDQ 312(SP), DX
-	MOVQ DX, (CX)
-	MOVQ 200(SP), DX
-	ANDQ AX, DX
-	ADDQ 256(SP), DX
-	MOVQ DX, 8(CX)
-	MOVQ 208(SP), DX
-	ANDQ AX, DX
-	ADDQ 264(SP), DX
-	MOVQ DX, 16(CX)
-	MOVQ 216(SP), DX
-	ANDQ AX, DX
-	ADDQ 272(SP), DX
-	MOVQ DX, 24(CX)
-	MOVQ 224(SP), DX
-	ANDQ AX, DX
-	ADDQ 280(SP), DX
-	ADDQ 312(SP), DX
-	MOVQ DX, 32(CX)
-	MOVQ 232(SP), DX
-	ANDQ AX, DX
-	ADDQ 288(SP), DX
-	MOVQ DX, 40(CX)
-	MOVQ 240(SP), DX
-	ANDQ AX, DX
-	ADDQ 296(SP), DX
-	MOVQ DX, 48(CX)
-	MOVQ 248(SP), DX
-	ANDQ AX, DX
-	ADDQ 304(SP), DX
-	MOVQ DX, 56(CX)
+	// First reduction chain
+	MOVQ 32(SP), AX
+	ADDQ 152(SP), AX
+	MOVQ 40(SP), CX
+	ADDQ 96(SP), CX
+	MOVQ 48(SP), DX
+	ADDQ 104(SP), DX
+	MOVQ 56(SP), SI
+	ADDQ 112(SP), SI
+	MOVQ 64(SP), DI
+	ADDQ 120(SP), DI
+	MOVQ 72(SP), R8
+	ADDQ 128(SP), R8
+	MOVQ 80(SP), R9
+	ADDQ 136(SP), R9
+	MOVQ 88(SP), R10
+	ADDQ 144(SP), R10
+	ADDQ 152(SP), DI
+
+	// Second reduction chain
+	MOVQ R10, R11
+	SHRQ $0x38, R11
+	MOVQ R9, R12
+	SHRQ $0x38, R12
+	ANDQ BX, R10
+	ADDQ R12, R10
+	MOVQ R8, R12
+	SHRQ $0x38, R12
+	ANDQ BX, R9
+	ADDQ R12, R9
+	MOVQ DI, R12
+	SHRQ $0x38, R12
+	ANDQ BX, R8
+	ADDQ R12, R8
+	MOVQ SI, R12
+	SHRQ $0x38, R12
+	ANDQ BX, DI
+	ADDQ R12, DI
+	MOVQ DX, R12
+	SHRQ $0x38, R12
+	ANDQ BX, SI
+	ADDQ R12, SI
+	MOVQ CX, R12
+	SHRQ $0x38, R12
+	ANDQ BX, DX
+	ADDQ R12, DX
+	MOVQ AX, R12
+	SHRQ $0x38, R12
+	ANDQ BX, CX
+	ADDQ R12, CX
+	ANDQ BX, AX
+	ADDQ R11, AX
+	ADDQ R11, DI
+
+	// Store output
+	MOVQ out+0(FP), BX
+	MOVQ AX, (BX)
+	MOVQ CX, 8(BX)
+	MOVQ DX, 16(BX)
+	MOVQ SI, 24(BX)
+	MOVQ DI, 32(BX)
+	MOVQ R8, 40(BX)
+	MOVQ R9, 48(BX)
+	MOVQ R10, 56(BX)
 	RET
