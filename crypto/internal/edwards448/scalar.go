@@ -305,22 +305,24 @@ func (s *Scalar) nonAdjacentForm(w uint) [448]int8 {
 	return naf
 }
 
-func (s *Scalar) signedRadix16() [114]int8 {
+func (s *Scalar) signedRadix16() [112]int8 {
 	b := s.Bytes()
-	if b[scalarSize-1] != 0 {
+	// l < 2^446, so the most significant byte is always zero and the last
+	// carry stays within the last digit.
+	if b[scalarSize-1] != 0 || b[scalarSize-2] > 0x3f {
 		panic("scalar has high bit set illegally")
 	}
 
-	var digits [114]int8
+	var digits [112]int8
 
 	// Compute unsigned radix-16 digits.
-	for i := range scalarSize {
+	for i := range scalarSize - 1 {
 		digits[2*i] = int8(b[i] & 15)
 		digits[2*i+1] = int8((b[i] >> 4) & 15)
 	}
 
 	// Recenter coefficients.
-	for i := range 113 {
+	for i := range 111 {
 		carry := (digits[i] + 8) >> 4
 		digits[i] -= carry << 4
 		digits[i+1] += carry

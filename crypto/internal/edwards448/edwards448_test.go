@@ -72,7 +72,7 @@ func TestAddSubNegOnBasePoint(t *testing.T) {
 	checkLhs, checkRhs := &Point{}, &Point{}
 
 	checkLhs.Add(B, B)
-	checkRhs.double(B)
+	checkRhs.fromP1xP1(new(projP1xP1).Double(new(projP2).FromP3(B)))
 	if checkLhs.Equal(checkRhs) != 1 {
 		t.Error("B + B != [2]B")
 	}
@@ -113,7 +113,7 @@ func TestIdentity(t *testing.T) {
 	if p.Equal(I) != 1 {
 		t.Error("I + I != I")
 	}
-	p.double(I)
+	p.fromP1xP1(new(projP1xP1).Double(new(projP2).FromP3(I)))
 	if p.Equal(I) != 1 {
 		t.Error("2I != I")
 	}
@@ -228,28 +228,30 @@ func TestInvalidEncodings(t *testing.T) {
 }
 
 func TestSelectAndCondNeg(t *testing.T) {
-	var a, b, c, d Point
-	a.Set(B)
-	b.Add(B, B)
+	var a, b, c, d projCached
+	a.FromP3(B)
+	b.FromP3(new(Point).Add(B, B))
 
-	c.selectFrom(&a, &b, 1)
-	if c.Equal(&a) != 1 {
+	c.Select(&a, &b, 1)
+	if c != a {
 		t.Error("Select(a,b,1) != a")
 	}
-	d.selectFrom(&a, &b, 0)
-	if d.Equal(&b) != 1 {
+	d.Select(&a, &b, 0)
+	if d != b {
 		t.Error("Select(a,b,0) != b")
 	}
 
-	neg := new(Point).Negate(&b)
-	c.Set(&b)
-	c.condNeg(1)
-	if c.Equal(neg) != 1 {
+	add := func(q *projCached) *Point {
+		return new(Point).fromP1xP1(new(projP1xP1).Add(I, q))
+	}
+	c = b
+	c.CondNeg(1)
+	if add(&c).Equal(new(Point).Negate(add(&b))) != 1 {
 		t.Error("CondNeg(1) did not negate")
 	}
-	c.Set(&b)
-	c.condNeg(0)
-	if c.Equal(&b) != 1 {
+	c = b
+	c.CondNeg(0)
+	if c != b {
 		t.Error("CondNeg(0) changed the point")
 	}
 }

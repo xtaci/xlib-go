@@ -231,14 +231,14 @@ func signWithDom(signature []byte, priv *PrivateKey, message []byte, domPrefix, 
 		panic("ed448: internal error: setting scalar failed")
 	}
 
-	R := (&edwards448.Point{}).ScalarBaseMult(r)
+	R := (&edwards448.Point{}).ScalarBaseMult(r).Bytes()
 
 	// k = SHAKE256(dom4(phflag, context) || R || A || PH(M), 114)
 	kh := sha3.NewSHAKE256()
 	kh.Write([]byte(domPrefix))
 	kh.Write([]byte{byte(len(context))})
 	kh.Write([]byte(context))
-	kh.Write(R.Bytes())
+	kh.Write(R)
 	kh.Write(priv.pub.aBytes[:])
 	kh.Write(message)
 	var hramDigest [digestSize]byte
@@ -250,7 +250,7 @@ func signWithDom(signature []byte, priv *PrivateKey, message []byte, domPrefix, 
 
 	S := edwards448.NewScalar().MultiplyAdd(k, &priv.s, r)
 
-	copy(signature[:SeedSize], R.Bytes())
+	copy(signature[:SeedSize], R)
 	copy(signature[SeedSize:], S.Bytes())
 
 	return signature

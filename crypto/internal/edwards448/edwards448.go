@@ -29,12 +29,57 @@ type Point struct {
 
 type incomparable [0]func()
 
+// projP1xP1 is a point in completed coordinates (X:Y:Z:T), which are the
+// result of an addition or a doubling before the final multiplications.
+// With E, F, G and H as in [Point.Add], X = E, Y = H, Z = G and T = F.
+type projP1xP1 struct {
+	X, Y, Z, T field.Element
+}
+
+type projP2 struct {
+	X, Y, Z field.Element
+}
+
+// projCached is a point to be added, with Td = T * d.
+type projCached struct {
+	X, Y, Z, Td field.Element
+}
+
+// affineCached is a projCached with Z = 1.
+type affineCached struct {
+	X, Y, Td field.Element
+}
+
 func checkInitialized(points ...*Point) {
 	for _, p := range points {
 		if p.x == (field.Element{}) && p.y == (field.Element{}) {
 			panic("edwards448: use of uninitialized Point")
 		}
 	}
+}
+
+// Constructors.
+
+func (v *projP2) Zero() *projP2 {
+	v.X.Zero()
+	v.Y.One()
+	v.Z.One()
+	return v
+}
+
+func (v *projCached) Zero() *projCached {
+	v.X.Zero()
+	v.Y.One()
+	v.Z.One()
+	v.Td.Zero()
+	return v
+}
+
+func (v *affineCached) Zero() *affineCached {
+	v.X.Zero()
+	v.Y.One()
+	v.Td.Zero()
+	return v
 }
 
 // identity is the point at infinity. It is the encoding of (0, 1).
@@ -169,6 +214,55 @@ func copyFieldElement(buf *[57]byte, v *field.Element) []byte {
 	return buf[:]
 }
 
+// Conversions.
+
+func (v *projP2) FromP1xP1(p *projP1xP1) *projP2 {
+	v.X.Multiply(&p.X, &p.T)
+	v.Y.Multiply(&p.Y, &p.Z)
+	v.Z.Multiply(&p.Z, &p.T)
+	return v
+}
+
+func (v *projP2) FromP3(p *Point) *projP2 {
+	v.X.Set(&p.x)
+	v.Y.Set(&p.y)
+	v.Z.Set(&p.z)
+	return v
+}
+
+func (v *Point) fromP1xP1(p *projP1xP1) *Point {
+	v.x.Multiply(&p.X, &p.T)
+	v.y.Multiply(&p.Y, &p.Z)
+	v.z.Multiply(&p.Z, &p.T)
+	v.t.Multiply(&p.X, &p.Y)
+	return v
+}
+
+func (v *Point) fromP2(p *projP2) *Point {
+	v.x.Multiply(&p.X, &p.Z)
+	v.y.Multiply(&p.Y, &p.Z)
+	v.z.Square(&p.Z)
+	v.t.Multiply(&p.X, &p.Y)
+	return v
+}
+
+func (v *projCached) FromP3(p *Point) *projCached {
+	v.X.Set(&p.x)
+	v.Y.Set(&p.y)
+	v.Z.Set(&p.z)
+	v.Td.Multiply(&p.t, d)
+	return v
+}
+
+// fromP3 sets v to p, where invZ = 1 / Z.
+func (v *affineCached) fromP3(p *Point, invZ *field.Element) *affineCached {
+	v.X.Multiply(&p.x, invZ)
+	v.Y.Multiply(&p.y, invZ)
+	v.Td.Multiply(&v.X, &v.Y)
+	v.Td.Multiply(&v.Td, d)
+	return v
+}
+
 // Negation and negation-like operations.
 
 // Negate sets v = -p, and returns v.
@@ -181,87 +275,115 @@ func (v *Point) Negate(p *Point) *Point {
 	return v
 }
 
-// Addition and subtraction.
+// (Re)addition and subtraction.
 
 // Add sets v = p + q, and returns v. The formula is complete and works for
 // all pairs of valid input points, including p == q and either being the
 // identity.
+//
+// For a = 1 (untwisted Edwards curve):
+//
+//	A = X1*X2, B = Y1*Y2, C = d*T1*T2, D = Z1*Z2
+//	E = (X1+Y1)*(X2+Y2) - A - B = X1*Y2 + Y1*X2
+//	F = D - C, G = D + C, H = B - A
+//	X3 = E*F, Y3 = G*H, T3 = E*H, Z3 = F*G
 func (v *Point) Add(p, q *Point) *Point {
 	checkInitialized(p, q)
-	var A, B, C, D, E, F, G, H field.Element
-	var r Point
-
-	// For a = 1 (untwisted Edwards curve):
-	//   A = X1*X2, B = Y1*Y2, C = d*T1*T2, D = Z1*Z2
-	//   E = (X1+Y1)*(X2+Y2) - A - B = X1*Y2 + Y1*X2
-	//   F = D - C, G = D + C, H = B - A
-	//   X3 = E*F, Y3 = G*H, T3 = E*H, Z3 = F*G
-	A.Multiply(&p.x, &q.x)
-	B.Multiply(&p.y, &q.y)
-	C.Multiply(&p.t, &q.t)
-	C.Multiply(&C, d)
-	D.Multiply(&p.z, &q.z)
-
-	E.Add(&p.x, &p.y)
-	F.Add(&q.x, &q.y)
-	E.Multiply(&E, &F)
-	E.Subtract(&E, &A)
-	E.Subtract(&E, &B)
-
-	F.Subtract(&D, &C)
-	G.Add(&D, &C)
-	H.Subtract(&B, &A)
-
-	r.x.Multiply(&E, &F)
-	r.y.Multiply(&G, &H)
-	r.t.Multiply(&E, &H)
-	r.z.Multiply(&F, &G)
-
-	*v = r
-	return v
+	qCached := new(projCached).FromP3(q)
+	result := new(projP1xP1).Add(p, qCached)
+	return v.fromP1xP1(result)
 }
 
 // Subtract sets v = p - q, and returns v.
 func (v *Point) Subtract(p, q *Point) *Point {
 	checkInitialized(p, q)
-	var negQ Point
-	negQ.Negate(q)
-	return v.Add(p, &negQ)
+	qCached := new(projCached).FromP3(q)
+	result := new(projP1xP1).Sub(p, qCached)
+	return v.fromP1xP1(result)
 }
 
-// double sets v = 2*p, and returns v. It is complete and works for all valid
-// input points.
-func (v *Point) double(p *Point) *Point {
-	checkInitialized(p)
-	var A, B, C, D, E, G, F, H field.Element
-	var r Point
+func (v *projP1xP1) Add(p *Point, q *projCached) *projP1xP1 {
+	var ZZ field.Element
+	ZZ.Multiply(&p.z, &q.Z)
+	return v.add(p, &q.X, &q.Y, &q.Td, &ZZ)
+}
 
-	// Doubling formula for untwisted Edwards curves (a = 1):
-	//   A = X1^2, B = Y1^2, C = 2*Z1^2, D = A
-	//   E = (X1+Y1)^2 - A - B
-	//   G = D + B, F = G - C, H = D - B
-	//   X3 = E*F, Y3 = G*H, T3 = E*H, Z3 = F*G
-	A.Square(&p.x)
-	B.Square(&p.y)
-	C.Square(&p.z)
-	C.Add(&C, &C)
-	D.Set(&A)
+func (v *projP1xP1) Sub(p *Point, q *projCached) *projP1xP1 {
+	var ZZ field.Element
+	ZZ.Multiply(&p.z, &q.Z)
+	return v.sub(p, &q.X, &q.Y, &q.Td, &ZZ)
+}
 
-	E.Add(&p.x, &p.y)
-	E.Square(&E)
-	E.Subtract(&E, &A)
-	E.Subtract(&E, &B)
+func (v *projP1xP1) AddAffine(p *Point, q *affineCached) *projP1xP1 {
+	return v.add(p, &q.X, &q.Y, &q.Td, &p.z)
+}
 
-	G.Add(&D, &B)
-	F.Subtract(&G, &C)
-	H.Subtract(&D, &B)
+func (v *projP1xP1) SubAffine(p *Point, q *affineCached) *projP1xP1 {
+	return v.sub(p, &q.X, &q.Y, &q.Td, &p.z)
+}
 
-	r.x.Multiply(&E, &F)
-	r.y.Multiply(&G, &H)
-	r.t.Multiply(&E, &H)
-	r.z.Multiply(&F, &G)
+func (v *projP1xP1) add(p *Point, X, Y, Td, ZZ *field.Element) *projP1xP1 {
+	var XX, YY, TTd, XplusY field.Element
 
-	*v = r
+	XX.Multiply(&p.x, X)
+	YY.Multiply(&p.y, Y)
+	TTd.Multiply(&p.t, Td)
+
+	XplusY.Add(&p.x, &p.y)
+	v.X.Add(X, Y)
+	v.X.Multiply(&v.X, &XplusY)
+	v.X.Subtract(&v.X, &XX)
+	v.X.Subtract(&v.X, &YY)
+
+	v.Y.Subtract(&YY, &XX)
+	v.Z.Add(ZZ, &TTd)
+	v.T.Subtract(ZZ, &TTd)
+	return v
+}
+
+// sub is like add, but with X and Td negated.
+func (v *projP1xP1) sub(p *Point, X, Y, Td, ZZ *field.Element) *projP1xP1 {
+	var XX, YY, TTd, XplusY field.Element
+
+	XX.Multiply(&p.x, X)
+	YY.Multiply(&p.y, Y)
+	TTd.Multiply(&p.t, Td)
+
+	XplusY.Add(&p.x, &p.y)
+	v.X.Subtract(Y, X)
+	v.X.Multiply(&v.X, &XplusY)
+	v.X.Add(&v.X, &XX)
+	v.X.Subtract(&v.X, &YY)
+
+	v.Y.Add(&YY, &XX)
+	v.Z.Subtract(ZZ, &TTd)
+	v.T.Add(ZZ, &TTd)
+	return v
+}
+
+// Doubling.
+
+// Double sets v = 2 * p. It is complete and works for all valid input points.
+//
+// For a = 1 (untwisted Edwards curve):
+//
+//	A = X1^2, B = Y1^2, C = 2*Z1^2
+//	E = (X1+Y1)^2 - A - B, G = A + B, F = G - C, H = A - B
+func (v *projP1xP1) Double(p *projP2) *projP1xP1 {
+	var XX, YY, ZZ2 field.Element
+
+	XX.Square(&p.X)
+	YY.Square(&p.Y)
+	ZZ2.Square(&p.Z)
+	ZZ2.Add(&ZZ2, &ZZ2)
+
+	v.X.Add(&p.X, &p.Y)
+	v.X.Square(&v.X)
+
+	v.Z.Add(&XX, &YY)
+	v.X.Subtract(&v.X, &v.Z)
+	v.T.Subtract(&v.Z, &ZZ2)
+	v.Y.Subtract(&XX, &YY)
 	return v
 }
 
@@ -280,22 +402,35 @@ func (v *Point) Equal(u *Point) int {
 
 // Constant-time operations
 
-// selectFrom sets v to a if cond == 1 and to b if cond == 0, and returns v.
-func (v *Point) selectFrom(a, b *Point, cond int) *Point {
-	v.x.Select(&a.x, &b.x, cond)
-	v.y.Select(&a.y, &b.y, cond)
-	v.z.Select(&a.z, &b.z, cond)
-	v.t.Select(&a.t, &b.t, cond)
+// Select sets v to a if cond == 1 and to b if cond == 0.
+func (v *projCached) Select(a, b *projCached, cond int) *projCached {
+	v.X.Select(&a.X, &b.X, cond)
+	v.Y.Select(&a.Y, &b.Y, cond)
+	v.Z.Select(&a.Z, &b.Z, cond)
+	v.Td.Select(&a.Td, &b.Td, cond)
 	return v
 }
 
-// condNeg negates v if cond == 1 and leaves it unchanged if cond == 0, and
-// returns v.
-func (v *Point) condNeg(cond int) *Point {
-	var nx, nt field.Element
-	nx.Negate(&v.x)
-	nt.Negate(&v.t)
-	v.x.Select(&nx, &v.x, cond)
-	v.t.Select(&nt, &v.t, cond)
+// Select sets v to a if cond == 1 and to b if cond == 0.
+func (v *affineCached) Select(a, b *affineCached, cond int) *affineCached {
+	v.X.Select(&a.X, &b.X, cond)
+	v.Y.Select(&a.Y, &b.Y, cond)
+	v.Td.Select(&a.Td, &b.Td, cond)
+	return v
+}
+
+// CondNeg negates v if cond == 1 and leaves it unchanged if cond == 0.
+func (v *projCached) CondNeg(cond int) *projCached {
+	var neg field.Element
+	v.X.Select(neg.Negate(&v.X), &v.X, cond)
+	v.Td.Select(neg.Negate(&v.Td), &v.Td, cond)
+	return v
+}
+
+// CondNeg negates v if cond == 1 and leaves it unchanged if cond == 0.
+func (v *affineCached) CondNeg(cond int) *affineCached {
+	var neg field.Element
+	v.X.Select(neg.Negate(&v.X), &v.X, cond)
+	v.Td.Select(neg.Negate(&v.Td), &v.Td, cond)
 	return v
 }
