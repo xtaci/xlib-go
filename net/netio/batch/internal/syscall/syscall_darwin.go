@@ -1,5 +1,7 @@
 package syscall
 
+import "unsafe"
+
 // RecvMsgs receives up to len(hdrs) datagrams in one recvmsg_x call.
 //
 // The kernel fills hdrs[i].Msg.Name, hdrs[i].Msg.Namelen,
@@ -65,9 +67,38 @@ func RecvMsgs(fd uintptr, hdrs []MsghdrX, flags int) (n int, err error) {
 //
 // The caller is responsible for pinning any Go memory referenced by
 // hdrs[i].Msg.Iov[i].Base for the duration of the call.
+//
+// The batch fast path (pru_sosend_list) in XNU is gated on the sysctl
+// kern.ipc.maxsendmsgx. That sysctl defaults to 100, not 0, and the kernel
+// only takes the batch path when it is exactly 0; with the default value
+// every sendmsg_x call falls back to a per-message sendmsg loop internally.
+// Note that setting maxsendmsgx=0 also hits the count clamp
+// "if (uap->cnt > somaxsendmsgx) uap->cnt = somaxsendmsgx", which truncates
+// uap->cnt to 0 before the batch check, so the fast path is not reachable
+// through this sysctl in practice. Do not rely on it.
 func SendMsgs(fd uintptr, hdrs []MsghdrX, flags int) (n int, err error) {
 	if len(hdrs) == 0 {
 		return 0, nil
 	}
-	return sendmsg_x(int(fd), &hdrs[0], uint32(len(hdrs)), flags)
+	n, err = sendmsg_x(int(fd), &hdrs[0], uint32(len(hdrs)), flags)
+	if err != nil {
+		return 0, err
+	}
+	// NOTE: XNU does not write msg_datalen back on sendmsg_x.
+	// The field is input-only and its value is ignored by the kernel.
+	// Because XNU sends each datagram as a whole, the number of bytes sent
+	// for hdrs[i] equals the sum of its iovec lengths; compute it here so
+	// callers see the same semantics as mmsghdr.Len on Linux/BSD.
+	for i := range hdrs[:n] {
+		hdrs[i].Len = 0
+		iovlen := int(hdrs[i].Hdr.Iovlen)
+		if iovlen <= 0 || hdrs[i].Hdr.Iov == nil {
+			continue
+		}
+		iov := unsafe.Slice(hdrs[i].Hdr.Iov, iovlen)
+		for j := range iov {
+			hdrs[i].Len += uint64(iov[j].Len)
+		}
+	}
+	return n, nil
 }
