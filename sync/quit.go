@@ -53,17 +53,12 @@ func (q *Quit) Done() {
 // It returns true if it successfully initiated the shutdown, or false if
 // shutdown was already initiated previously.
 func (q *Quit) Wait() bool {
-	q.mutex.Lock()
-	defer q.mutex.Unlock()
-
-	select {
-	case <-q.done:
+	// Do not hold the mutex while waiting, so that Add returns false at once.
+	if !q.Close() {
 		return false
-	default:
-		close(q.done)
-		q.tasks.Wait()
-		return true
 	}
+	q.tasks.Wait()
+	return true
 }
 
 // Close initiates shutdown by closing the signal channel without waiting
