@@ -15,6 +15,10 @@ type Group[K comparable] struct {
 }
 
 func New[K comparable](interval time.Duration) *Group[K] {
+	if interval <= 0 {
+		panic("lib/sync/debounce: interval must be greater than 0")
+	}
+
 	return &Group[K]{
 		d: interval,
 		m: xsync.NewMap[K, weak.Pointer[sync.Debounce]](),
@@ -57,5 +61,9 @@ func (g *Group[K]) Trigger(key K) bool {
 		return weak.Make(d), xsync.UpdateOp
 	})
 
-	return d.Trigger()
+	ok := d.Trigger()
+
+	// The map only has a weak pointer, keep d alive while it is pending.
+	runtime.KeepAlive(d)
+	return ok
 }
