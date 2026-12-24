@@ -40,6 +40,8 @@ func (p *pool[T]) invalid(item T) bool {
 	v := reflect.ValueOf(item)
 
 	switch v.Kind() {
+	case reflect.Invalid:
+		return true
 	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.UnsafePointer,
 		reflect.Interface, reflect.Slice:
 		return v.IsNil()
